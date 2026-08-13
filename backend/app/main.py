@@ -1,6 +1,6 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from app.api.projects import router as projects_router
 
 app = FastAPI(
     title="VaviCraft API",
@@ -16,19 +16,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-class GenerationRequest(BaseModel):
-    prompt: str
+# Подключаем наш промт-роутер
+app.include_router(projects_router)
 
 @app.get("/")
 async def root():
     return {"status": "healthy", "message": "VaviCraft API работает!"}
-
-@app.post("/api/projects/generate")
-async def generate_project(request: GenerationRequest):
-    if not request.prompt.strip():
-        raise HTTPException(status_code=400, detail="Промт не может быть пустым")
-    return {
-        "status": "processing",
-        "message": "Задача на генерацию успешно создана",
-        "user_prompt": request.prompt
-    }
