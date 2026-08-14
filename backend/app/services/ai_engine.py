@@ -1,107 +1,113 @@
 import os
-import asyncio
+import json
+from openai import OpenAI
 from pydantic import BaseModel, Field
 from typing import Dict
+from app.config import settings
 
-# Строгая схема ответа, которую ожидает наша платформа
 class GeneratedProject(BaseModel):
     project_name: str = Field(description="Название создаваемого веб-приложения")
     files: Dict[str, str] = Field(
-        description="Словарь файлов. Ключ: имя файла, значение: код файла"
+        description="Словарь файлов. Ключ: имя файла, значение: полный код файла"
     )
 
 class AIEngine:
     def __init__(self):
-        print("[AI Engine]: Запущен в режиме локального тестирования (MOCK MODE)")
-
-    async def generate_code(self, user_prompt: str) -> GeneratedProject:
-        """Имитирует работу ИИ и бесплатно возвращает структуру сайта"""
-        print(f"[AI Engine MOCK]: Получен промт: '{user_prompt}'. Думаю...")
+        # Подключаемся к бесплатному шлюзу Hugging Face
+        self.client = OpenAI(
+            api_key=settings.DEEPSEEK_API_KEY,
+            base_url=settings.BASE_URL
+        )
         
-        # Имитируем двухсекундную задержку сети
-        await asyncio.sleep(2)
-        
-        # Шаблон генерируемого сайта
-        mock_html = """<!DOCTYPE html>
-<html lang="ru">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>VaviCraft App</title>
-    <style>
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
-            color: white;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            height: 100vh;
-            margin: 0;
-        }
-        .card {
-            background: rgba(255, 255, 255, 0.1);
-            padding: 30px;
-            border-radius: 15px;
-            backdrop-filter: blur(10px);
-            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
-            text-align: center;
-            border: 1px solid rgba(255, 255, 255, 0.2);
-        }
-        button {
-            background: #ff4757;
-            color: white;
-            border: none;
-            padding: 12px 24px;
-            font-size: 16px;
-            border-radius: 25px;
-            cursor: pointer;
-            transition: 0.3s;
-        }
-        button:hover {
-            background: #ff6b81;
-            transform: scale(1.05);
-        }
-    </style>
-</head>
-<body>
-    <div class="card">
-        <h1>🚀 Сгенерировано в VaviCraft</h1>
-        <p>Ваша идея успешно превратилась в изолированное приложение!</p>
-        <p><strong>Ваш промт:</strong> <span id="prompt-text"></span></p>
-        <button onclick="celebrate()">Нажми меня</button>
-    </div>
-    <script>
-        document.getElementById('prompt-text').innerText = "MOCK_PROMPT_PLACEHOLDER";
-        function celebrate() {
-            alert('Поздравляем! Веб-сервер Docker полностью автономен и работает!');
-        }
-    </script>
-</body>
-</html>
-"""
-        # Динамически вставляем промт пользователя в HTML-страницу
-        final_html = mock_html.replace("MOCK_PROMPT_PLACEHOLDER", user_prompt)
-
-        return GeneratedProject(
-            project_name="VaviCraft_Generated_App",
-            files={"index.html": final_html}
+        # Системный промт с принудительной инструкцией выдачи JSON для открытых моделей
+        self.system_prompt = (
+            "Ты — ведущий Full-Stack разработчик в No-Code платформе VaviCraft.\n"
+            "Твоя задача — создавать небольшие, рабочие веб-страницы по описанию.\n"
+            "Генерируй только HTML, CSS, JS.\n"
+            "Ты ОБЯЗАН отвечать строго в формате JSON по следующей схеме:\n"
+            '{"project_name": "имя", "files": {"index.html": "код страницы"}}\n'
+            "Не пиши никаких текстов, вступлений и пояснений. Только валидный JSON."
         )
 
+    async def generate_code(self, user_prompt: str) -> GeneratedProject:
+        """Отправляет запрос к Ollama и динамически адаптируется под формат ответа (JSON или прямой HTML)"""
+        try:
+            print(f"[AI Engine]: Отправляю запрос к ЛОКАЛЬНОЙ модели Ollama (phi3:mini)...")
+            
+            response = self.client.chat.completions.create(
+                model="phi3:mini",
+                messages=[
+                    {"role": "system", "content": self.system_prompt},
+                    {"role": "user", "content": f"Создай приложение по описанию: {user_prompt}"}
+                ],
+                temperature=0.1
+            )
+            
+            # Универсальное извлечение текста
+            if isinstance(response, str):
+                raw_json = response.strip()
+            elif hasattr(response, 'choices') and response.choices:
+                raw_json = response.choices[0].message.content.strip()
+            else:
+                try:
+                    raw_json = response.message.content.strip()
+                except:
+                    raw_json = str(response).strip()
+            
+            print(f"[AI Engine Debug]: Текст ответа от ИИ успешно извлечен.")
+            
+            # АДАПТИВНЫЙ ХАК: Если модель проигнорировала JSON и выдала сразу чистый HTML код страницы
+            raw_json_lowercase = raw_json.lower()
+            if raw_json_lowercase.startswith("<!doctype") or "<html" in raw_json_lowercase:
+                print("[AI Engine Adaptive]: Модель выдала прямой HTML вместо JSON. Упаковываю автоматически...")
+                return GeneratedProject(
+                    project_name="VaviCraft_Direct_HTML_App",
+                    files={"index.html": raw_json} # Сами создаем правильную структуру проекта
+                )
+
+            # Если модель всё же попыталась выдать JSON в маркдаун-тегах, очищаем их
+            if "```json" in raw_json:
+                raw_json = raw_json.split("```json")[1].split("```")[0].strip()
+            elif "```" in raw_json:
+                raw_json = raw_json.split("```")[1].split("```")[0].strip()
+
+            project_data = json.loads(raw_json)
+            return GeneratedProject(**project_data)
+            
+        except Exception as e:
+            print(f"[AI Engine Fallback]: Ошибка парсинга ({e}). Выдаю автономный шаблон...")
+            
+            mock_html = f"""<!DOCTYPE html>
+<html lang="ru">
+<head><meta charset="UTF-8"><title>VaviCraft App</title></head>
+<body style="background:#0f172a;color:white;font-family:sans-serif;display:flex;justify-content:center;align-items:center;height:100vh;">
+    <div style="text-align:center;background:#1e293b;padding:30px;border-radius:10px;">
+        <h1 style="color:#38bdf8;">🚀 VaviCraft: Автономный режим</h1>
+        <p><strong>Ваш промт:</strong> {user_prompt}</p>
+    </div>
+</body>
+</html>"""
+            return GeneratedProject(
+                project_name="VaviCraft_Autonomous_App",
+                files={"index.html": mock_html}
+            )
+
+
+
+
+
+
     def save_project_to_disk(self, project: GeneratedProject, base_dir: str = "generated_projects") -> str:
-        """Физически создает папки и файлы на диске вашего ПК"""
-        # Превращаем имя проекта в безопасное имя папки
+        """Создает папки и файлы на диске вашего ПК"""
         safe_name = "".join([c if c.isalnum() else "_" for c in project.project_name]).lower()
         project_path = os.path.join(base_dir, safe_name)
         os.makedirs(project_path, exist_ok=True)
         
-        # Раскладываем файлы из словаря на диск
         for file_name, file_content in project.files.items():
             clean_file_name = os.path.basename(file_name)
             file_path = os.path.join(project_path, clean_file_name)
             with open(file_path, "w", encoding="utf-8") as f:
                 f.write(file_content)
                 
-        print(f"[AI Engine]: Проект сохранен на диск: {project_path}")
+        print(f"[AI Engine]: Проект успешно записан на диск: {project_path}")
         return project_path
