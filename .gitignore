@@ -3,5 +3,21 @@ venv/
 .venv/
 __pycache__/
 *.py[cod]
+# Local configuration and credentials
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Local projects and SQLite, including a custom SQLITE_PATH
 generated_projects/
+backend/data/
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*

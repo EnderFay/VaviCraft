@@ -1,88 +1,131 @@
 import os
+import time
+import json
+from pathlib import Path
+from urllib.error import URLError
+from urllib.request import urlopen
 import docker
-from typing import Dict
 
 class DockerOrchestrator:
     def __init__(self):
-        import os
+        self.client = None
+
+    def _connect(self):
         try:
-            # Временно убираем путь к конфигурациям Docker, чтобы он не читал config.json
-            old_config_dir = os.environ.get('DOCKER_CONFIG')
-            if 'DOCKER_CONFIG' in os.environ:
-                del os.environ['DOCKER_CONFIG']
-            
-            # Подключаемся к Docker напрямую через стандартные системные каналы Windows
-            # В Windows Docker Desktop всегда слушает именованный канал npipe:////./pipe/docker_engine
-            self.client = docker.DockerClient(base_url='npipe:////./pipe/docker_engine')
-            
-            # Возвращаем переменную окружения на место, чтобы не ломать другие программы
-            if old_config_dir:
-                os.environ['DOCKER_CONFIG'] = old_config_dir
-                
-            print("[Docker]: Успешно подключено к Docker Engine напрямую через Pipe")
-        except Exception as e:
-            print(f"[Docker Error]: Не удалось подключиться к Docker Desktop: {e}")
-            print("[Docker Error]: Убедитесь, что программа Docker Desktop запущена!")
+            if self.client is None:
+                self.client = (docker.DockerClient(base_url='npipe:////./pipe/docker_engine')
+                               if os.name == 'nt' and not os.environ.get('DOCKER_HOST') else docker.from_env())
+            self.client.ping()
+        except Exception as error:
             self.client = None
+            raise RuntimeError('Docker недоступен. Запустите Docker Desktop.') from error
 
+    @staticmethod
+    def _verify_container(container, expected_names, project_id):
+        labels = container.labels or {}
+        if (labels.get('vavicraft.managed') != 'true' or container.name not in expected_names
+                or labels.get('vavicraft.project_id',project_id) != project_id):
+            raise RuntimeError('Контейнер не принадлежит этому проекту. Операция отменена.')
 
-    def start_container(self, project_path: str, project_name: str) -> Dict[str, any]:
-        """
-        Берет папку с сайтом и запускает её внутри контейнера Nginx.
-        Возвращает ID контейнера и порт, на котором запустился сайт.
-        """
-        if not self.client:
-            raise RuntimeError("Docker-клиент не инициализирован. Запустите Docker Desktop!")
-
-        # Превращаем относительный путь (generated_projects/...) в абсолютный (D:\Programming\...)
-        # Docker требует только полные пути для монтирования папок
-        absolute_project_path = os.path.abspath(project_path)
-        
-        # Генерируем уникальное и безопасное имя для контейнера Docker
-        container_name = f"vavicraft_app_{project_name.lower()}_{os.path.basename(project_path)}"
-
-        try:
-            # Если контейнер с таким именем уже существует (например, от прошлых тестов), удаляем его
+    def ensure_container(self, project_path: str, project_name: str, stored_deployment: str | None, project_id=None) -> dict:
+        self._connect()
+        expected = f'vavicraft_app_{Path(project_path).name}'
+        info = json.loads(stored_deployment) if stored_deployment else {}
+        references = [ref for ref in (info.get('container_id'),expected) if ref]
+        for reference in references:
             try:
-                old_container = self.client.containers.get(container_name)
-                print(f"[Docker]: Перезапускаем контейнер {container_name}...")
-                old_container.remove(force=True)
+                container = self.client.containers.get(reference)
+                if project_id:
+                    self._verify_container(container,{expected},project_id)
+                container.reload()
+                if container.status != 'running':
+                    if container.status == 'paused':
+                        container.unpause()
+                    else:
+                        container.start()
+                    container.reload()
+                port = int(container.ports['80/tcp'][0]['HostPort'])
+                return {**info,'container_id':container.id,'container_name':container.name,'port':port,'url':f'http://localhost:{port}'}
             except docker.errors.NotFound:
-                pass
+                continue
+            except docker.errors.DockerException as error:
+                raise RuntimeError('Не удалось запустить сохранённый контейнер.') from error
+        return self.start_container(project_path,project_name,**({'project_id':project_id} if project_id else {}))
 
-            print(f"[Docker]: Запускаем контейнер для папки: {absolute_project_path}")
+    def _project_containers(self, project_id, versions):
+        self._connect()
+        expected_names = {f"vavicraft_app_{Path(version['disk_path']).name}" for version in versions}
+        references = set(expected_names)
+        for version in versions:
+            if version.get('deployment'):
+                info = json.loads(version['deployment'])
+                if info.get('container_id'):
+                    references.add(info['container_id'])
+        containers = {}
+        try:
+            for reference in references:
+                try:
+                    container = self.client.containers.get(reference)
+                except docker.errors.NotFound:
+                    continue
+                self._verify_container(container,expected_names,project_id)
+                containers[container.id] = container
+        except docker.errors.DockerException as error:
+            raise RuntimeError('Не удалось проверить контейнеры проекта.') from error
+        return list(containers.values())
 
-            # Запускаем официальный, легкий образ Nginx (веб-сервер)
-            # Мы прокидываем папку пользователя ВНУТРЬ контейнера Nginx (в папку /usr/share/nginx/html)
-            # Флаг ports={'80/tcp': None} заставляет Docker автоматически выбрать любой СВОБОДНЫЙ порт на вашем ПК
+    def stop_project(self, project_id, versions):
+        if not versions:
+            return
+        try:
+            for container in self._project_containers(project_id,versions):
+                container.reload()
+                if container.status == 'paused':
+                    container.unpause()
+                if container.status not in ('exited','created','dead'):
+                    container.stop(timeout=10)
+        except docker.errors.DockerException as error:
+            raise RuntimeError('Не удалось остановить все контейнеры проекта. Повторите операцию.') from error
+
+    def remove_project(self, project_id, versions):
+        if not versions:
+            return
+        try:
+            for container in self._project_containers(project_id,versions):
+                try:
+                    container.remove(force=True)
+                except docker.errors.NotFound:
+                    pass
+        except docker.errors.DockerException as error:
+            raise RuntimeError('Не удалось удалить все контейнеры проекта. Данные проекта сохранены.') from error
+
+    def start_container(self, project_path: str, project_name: str, project_id=None) -> dict:
+        self._connect()
+        container = None
+        try:
             container = self.client.containers.run(
-                image="nginx:alpine",
-                name=container_name,
-                volumes={
-                    absolute_project_path: {
-                        'bind': '/usr/share/nginx/html',
-                        'mode': 'ro' # Read-Only (только для чтения, для безопасности)
-                    }
-                },
-                ports={'80/tcp': None}, 
-                detach=True # Запуск в фоновом режиме
-            )
-
-            # Обновляем данные контейнера, чтобы узнать, какой случайный порт ему выделила система
+                image='nginx:alpine', name=f'vavicraft_app_{Path(project_path).name}',
+                volumes={str(Path(project_path).resolve()): {'bind': '/usr/share/nginx/html', 'mode': 'ro'}},
+                ports={'80/tcp': ('127.0.0.1', None)}, detach=True,
+                labels={'vavicraft.managed':'true', **({'vavicraft.project_id':project_id} if project_id else {})}, mem_limit='128m', nano_cpus=500_000_000)
             container.reload()
-            
-            # Извлекаем порт, который привязался к порту 80 внутри контейнера
-            assigned_port = container.ports['80/tcp'][0]['HostPort']
-            
-            print(f"[Docker]: Контейнер успешно запущен! ID: {container.short_id}. Порт: {assigned_port}")
-            
-            return {
-                "container_id": container.id,
-                "container_name": container_name,
-                "port": int(assigned_port),
-                "url": f"http://localhost:{assigned_port}"
-            }
-
-        except Exception as e:
-            print(f"[Docker Error]: Ошибка при запуске контейнера: {e}")
-            raise RuntimeError(f"Не удалось запустить сайт в Docker: {e}")
+            port = int(container.ports['80/tcp'][0]['HostPort'])
+            url = f'http://localhost:{port}'
+            for attempt in range(20):
+                try:
+                    with urlopen(f'http://127.0.0.1:{port}', timeout=1) as response:
+                        if response.status == 200:
+                            return {'container_id': container.id, 'container_name': container.name, 'port': port, 'url': url}
+                except (URLError, OSError):
+                    pass
+                time.sleep(.25)
+            raise RuntimeError('Контейнер запущен, но сайт не отвечает. Проверьте логи Docker.')
+        except Exception as error:
+            if container is not None:
+                try:
+                    container.remove(force=True)
+                except docker.errors.DockerException:
+                    pass
+            if isinstance(error, RuntimeError):
+                raise
+            raise RuntimeError('Не удалось запустить сайт. Проверьте Docker и наличие образа nginx:alpine.') from error

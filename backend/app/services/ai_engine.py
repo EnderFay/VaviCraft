@@ -1,113 +1,137 @@
-import os
+import html
 import json
-from openai import OpenAI
+import logging
+import re
+import httpx
+from pathlib import Path, PurePosixPath, PureWindowsPath
+from uuid import uuid4
 from pydantic import BaseModel, Field
-from typing import Dict
 from app.config import settings
+from app.services.gigachat import gigachat_service
+from app.services.project_format import PROJECT_SCHEMA
+from app.services.token_usage import normalize_usage, publish_usage
+from app.services.images import asset_entries
+
+logger = logging.getLogger(__name__)
 
 class GeneratedProject(BaseModel):
-    project_name: str = Field(description="Название создаваемого веб-приложения")
-    files: Dict[str, str] = Field(
-        description="Словарь файлов. Ключ: имя файла, значение: полный код файла"
-    )
+    project_name: str = Field(min_length=1, max_length=200)
+    files: dict[str, str]
+    is_demo: bool = False
+    assets: dict[str, str] = Field(default_factory=dict)
 
 class AIEngine:
     def __init__(self):
-        # Подключаемся к бесплатному шлюзу Hugging Face
-        self.client = OpenAI(
-            api_key=settings.DEEPSEEK_API_KEY,
-            base_url=settings.BASE_URL
-        )
-        
-        # Системный промт с принудительной инструкцией выдачи JSON для открытых моделей
         self.system_prompt = (
-            "Ты — ведущий Full-Stack разработчик в No-Code платформе VaviCraft.\n"
-            "Твоя задача — создавать небольшие, рабочие веб-страницы по описанию.\n"
-            "Генерируй только HTML, CSS, JS.\n"
-            "Ты ОБЯЗАН отвечать строго в формате JSON по следующей схеме:\n"
-            '{"project_name": "имя", "files": {"index.html": "код страницы"}}\n'
-            "Не пиши никаких текстов, вступлений и пояснений. Только валидный JSON."
+            'Создавай рабочие статические сайты по описанию пользователя. Используй HTML, CSS и JS. '
+            'Ответ — только JSON: {"project_name":"Название","files":{"index.html":"полный код"}}. '
+            'Обязательно включи index.html. Используй относительные пути к файлам. '
+            'При запросе изменений учитывай предыдущую версию и возвращай все файлы целиком. '
+            'available_images содержит пути загруженных пользователем изображений: используй их в HTML/CSS; не создавай файлы по этим путям.'
         )
 
-    async def generate_code(self, user_prompt: str) -> GeneratedProject:
-        """Отправляет запрос к Ollama и динамически адаптируется под формат ответа (JSON или прямой HTML)"""
+    @staticmethod
+    def parse_response(raw: str) -> GeneratedProject:
+        raw = raw.strip()
+        candidates = [raw]
+        candidates.extend(match.group(1).strip() for match in re.finditer(r'```(?:json|html)?[ \t]*\r?\n(.*?)```', raw, re.DOTALL | re.IGNORECASE))
+        # Prefer JSON even when its file contents contain HTML tags.
+        for candidate in candidates:
+            try:
+                data = json.loads(candidate)
+            except json.JSONDecodeError:
+                continue
+            project = GeneratedProject.model_validate(data)
+            if 'index.html' not in project.files:
+                raise ValueError('В ответе модели отсутствует index.html.')
+            project.is_demo = False
+            project.assets = {}
+            return project
+        # Accept a JSON object accompanied by explanatory prose.
+        for match in re.finditer(r'\{', raw):
+            try:
+                data, _ = json.JSONDecoder().raw_decode(raw[match.start():])
+            except json.JSONDecodeError:
+                continue
+            if isinstance(data, dict) and 'project_name' in data and 'files' in data:
+                project = GeneratedProject.model_validate(data)
+                if 'index.html' not in project.files:
+                    raise ValueError('В ответе модели отсутствует index.html.')
+                project.is_demo = False
+                project.assets = {}
+                return project
+        for candidate in candidates:
+            if candidate.lower().startswith(('<!doctype html', '<html')) and candidate.lower().endswith('</html>'):
+                return GeneratedProject(project_name='Новый сайт', files={'index.html': candidate})
+        raise ValueError('Модель вернула ответ без корректных файлов сайта. Повторите генерацию. Если ошибка повторяется, выберите другую модель.')
+
+    async def generate_code(self, user_prompt: str, history: list | None = None, model: str | None = None, provider: str = 'ollama', on_usage=None) -> GeneratedProject:
+        if provider not in ('ollama', 'gigachat'):
+            raise ValueError('Неизвестный AI-провайдер.')
+        if settings.DEMO_MODE:
+            await publish_usage(on_usage,{'input_tokens':0,'output_tokens':0,'total_tokens':0,'state':'demo'})
+            return self.demo_project(user_prompt)
+        if provider == 'gigachat':
+            content = await gigachat_service.generate(
+                [{'role': 'system', 'content': self.system_prompt}, *(history or []),
+                 {'role': 'user', 'content': user_prompt}], model or settings.GIGACHAT_MODEL,on_usage=on_usage)
+            return self.parse_response(content)
         try:
-            print(f"[AI Engine]: Отправляю запрос к ЛОКАЛЬНОЙ модели Ollama (phi3:mini)...")
-            
-            response = self.client.chat.completions.create(
-                model="phi3:mini",
-                messages=[
-                    {"role": "system", "content": self.system_prompt},
-                    {"role": "user", "content": f"Создай приложение по описанию: {user_prompt}"}
-                ],
-                temperature=0.1
-            )
-            
-            # Универсальное извлечение текста
-            if isinstance(response, str):
-                raw_json = response.strip()
-            elif hasattr(response, 'choices') and response.choices:
-                raw_json = response.choices[0].message.content.strip()
-            else:
-                try:
-                    raw_json = response.message.content.strip()
-                except:
-                    raw_json = str(response).strip()
-            
-            print(f"[AI Engine Debug]: Текст ответа от ИИ успешно извлечен.")
-            
-            # АДАПТИВНЫЙ ХАК: Если модель проигнорировала JSON и выдала сразу чистый HTML код страницы
-            raw_json_lowercase = raw_json.lower()
-            if raw_json_lowercase.startswith("<!doctype") or "<html" in raw_json_lowercase:
-                print("[AI Engine Adaptive]: Модель выдала прямой HTML вместо JSON. Упаковываю автоматически...")
-                return GeneratedProject(
-                    project_name="VaviCraft_Direct_HTML_App",
-                    files={"index.html": raw_json} # Сами создаем правильную структуру проекта
-                )
+            async with httpx.AsyncClient(timeout=httpx.Timeout(settings.AI_TIMEOUT, connect=10), trust_env=False) as client:
+                response = await client.post(settings.ollama_url + '/api/chat', json={
+                    'model': model or settings.AI_MODEL,
+                    'messages': [{'role': 'system', 'content': self.system_prompt}, *(history or []),
+                                 {'role': 'user', 'content': user_prompt}],
+                    'format': PROJECT_SCHEMA, 'stream': False,
+                    'options': {'temperature': 0.1, 'num_predict': 4096}
+                })
+                response.raise_for_status()
+                data = response.json()
+            await publish_usage(on_usage,normalize_usage(data,'ollama'))
+            if data.get('done_reason') == 'length':
+                raise ValueError('Модель не завершила код сайта в пределах лимита ответа. Попробуйте создать более простой сайт.')
+            content = data.get('message', {}).get('content')
+            if not isinstance(content, str) or not content.strip():
+                raise ValueError('Модель вернула пустой ответ. Повторите запрос.')
+            return self.parse_response(content)
+        except httpx.TimeoutException as error:
+            raise RuntimeError(f'Ollama не ответила за {settings.AI_TIMEOUT:g} секунд. Проверьте работу модели или увеличьте AI_TIMEOUT в .env и перезапустите backend.') from error
+        except ValueError:
+            raise
+        except Exception as error:
+            logger.exception('AI generation failed')
+            raise RuntimeError('Не удалось получить ответ Ollama. Проверьте OLLAMA_URL и работу модели.') from error
 
-            # Если модель всё же попыталась выдать JSON в маркдаун-тегах, очищаем их
-            if "```json" in raw_json:
-                raw_json = raw_json.split("```json")[1].split("```")[0].strip()
-            elif "```" in raw_json:
-                raw_json = raw_json.split("```")[1].split("```")[0].strip()
+    @staticmethod
+    def demo_project(prompt: str) -> GeneratedProject:
+        page = '''<!doctype html><html lang="ru"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Ваша идея · VaviCraft</title>
+<style>*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#f5f3ed;color:#253b33}nav{display:flex;justify-content:space-between;padding:25px 7%;border-bottom:1px solid #dde3d8;font-size:14px}.logo{font-weight:800}main{max-width:950px;margin:auto;padding:85px 30px}.tag{font-size:12px;letter-spacing:2px;color:#648474}h1{font-size:clamp(36px,7vw,68px);line-height:1.1;letter-spacing:-3px;max-width:650px;margin:20px 0}p{line-height:1.8;color:#718279;max-width:650px;overflow-wrap:anywhere}a{display:inline-block;background:#286d50;color:white;border-radius:30px;padding:14px 24px;text-decoration:none;margin-top:20px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:18px;margin-top:65px}.card{background:#fff9;border:1px solid #dfe5db;border-radius:18px;padding:25px}.card span{font-size:25px;color:#6a937b}.card h2{font-size:17px}.card p{font-size:13px}.demo{font-size:11px;color:#89988d;margin-top:55px}</style>
+</head><body><nav><span class="logo">Ваша идея ✦</span><span>Создано в VaviCraft</span></nav><main><span class="tag">МЕСТО ДЛЯ НОВЫХ НАЧИНАНИЙ</span><h1>Большие идеи<br>начинаются здесь.</h1><p>PROMPT_TEXT</p><a href="#details">Узнать больше ↗</a><div class="cards" id="details"><div class="card"><span>◈</span><h2>Продуманный подход</h2><p>Простые решения для ваших больших задач.</p></div><div class="card"><span>✧</span><h2>Внимание к деталям</h2><p>Всё важное — в одном удобном пространстве.</p></div><div class="card"><span>↗</span><h2>Новые возможности</h2><p>Сделайте первый шаг к своей идее.</p></div></div><p class="demo">Демонстрационный шаблон. Подключите AI-модель для создания сайта по вашему описанию.</p></main></body></html>'''
+        return GeneratedProject(project_name='Демонстрационный сайт', files={'index.html': page.replace('PROMPT_TEXT', html.escape(prompt))}, is_demo=True)
 
-            project_data = json.loads(raw_json)
-            return GeneratedProject(**project_data)
-            
-        except Exception as e:
-            print(f"[AI Engine Fallback]: Ошибка парсинга ({e}). Выдаю автономный шаблон...")
-            
-            mock_html = f"""<!DOCTYPE html>
-<html lang="ru">
-<head><meta charset="UTF-8"><title>VaviCraft App</title></head>
-<body style="background:#0f172a;color:white;font-family:sans-serif;display:flex;justify-content:center;align-items:center;height:100vh;">
-    <div style="text-align:center;background:#1e293b;padding:30px;border-radius:10px;">
-        <h1 style="color:#38bdf8;">🚀 VaviCraft: Автономный режим</h1>
-        <p><strong>Ваш промт:</strong> {user_prompt}</p>
-    </div>
-</body>
-</html>"""
-            return GeneratedProject(
-                project_name="VaviCraft_Autonomous_App",
-                files={"index.html": mock_html}
-            )
-
-
-
-
-
-
-    def save_project_to_disk(self, project: GeneratedProject, base_dir: str = "generated_projects") -> str:
-        """Создает папки и файлы на диске вашего ПК"""
-        safe_name = "".join([c if c.isalnum() else "_" for c in project.project_name]).lower()
-        project_path = os.path.join(base_dir, safe_name)
-        os.makedirs(project_path, exist_ok=True)
-        
-        for file_name, file_content in project.files.items():
-            clean_file_name = os.path.basename(file_name)
-            file_path = os.path.join(project_path, clean_file_name)
-            with open(file_path, "w", encoding="utf-8") as f:
-                f.write(file_content)
-                
-        print(f"[AI Engine]: Проект успешно записан на диск: {project_path}")
-        return project_path
+    def save_project_to_disk(self, project: GeneratedProject, base_dir: str | None = None) -> str:
+        if 'index.html' not in project.files:
+            raise ValueError('В ответе модели отсутствует index.html.')
+        if len(project.files) > 50 or sum(len(value.encode('utf-8')) for value in project.files.values()) > 2_000_000:
+            raise ValueError('Сгенерированный проект превышает допустимый размер.')
+        root = Path(base_dir) if base_dir else Path(__file__).resolve().parents[2] / 'generated_projects'
+        project_path = (root / uuid4().hex).resolve()
+        validated = []
+        assets = asset_entries(project.assets, project.files)
+        for name, content in project.files.items():
+            relative = PurePosixPath(name.replace('\\', '/'))
+            if not name or relative.is_absolute() or PureWindowsPath(name).drive or '..' in relative.parts:
+                raise ValueError('Модель вернула недопустимый путь файла.')
+            target = (project_path / str(relative)).resolve()
+            if not target.is_relative_to(project_path) or target == project_path:
+                raise ValueError('Модель вернула недопустимый путь файла.')
+            validated.append((target, content))
+        for target, content in validated:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content, encoding='utf-8')
+        for name, content in assets.items():
+            target = project_path / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(content)
+        return str(project_path)

@@ -5,3 +5,5 @@ openai
 pydantic-settings
 docker
 python-dotenv
+httpx
+pywin32>=304; sys_platform == "win32"
