@@ -22,6 +22,7 @@ const profileMenu = {
   render() {
     $('account-label').textContent = user?.name || 'Войти';
     $('account-button').title = user ? 'Открыть профиль' : 'Вход и регистрация';
+    $('account-button').setAttribute('aria-label', user ? 'Профиль, ' + user.name : 'Войти');
     $('profile-avatar').hidden = !user;
     $('profile-chevron').hidden = !user;
     if (!user) {

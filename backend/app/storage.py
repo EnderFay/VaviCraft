@@ -248,14 +248,16 @@ def save_version(project_id, prompt, project, path, model, provider='ollama', de
         return _insert_version(db, project_id, prompt, project, path, model, provider, design, undo_version_id, redo_version_id)
 
 
-def save_import(user_id, project, path, model):
+def save_import(user_id, project, path, model, template=None):
     project_id = uuid4().hex
     now = time.time()
     message = 'Сайт импортирован из ZIP. Нажмите «Запустить сайт», чтобы открыть предпросмотр.'
+    if template:
+        message = f'Проект создан по шаблону «{template}». В режиме «Редактирование» дважды нажмите на текст, чтобы заменить его.'
     with connection() as db:
         db.execute('INSERT INTO projects(id,user_id,name,model,provider,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)',
                    (project_id,user_id,project.project_name,model,'ollama','stopped',now,now))
-        _insert_version(db,project_id,'Импорт из ZIP',project,path,model,'ollama',{},None)
+        _insert_version(db,project_id,f'Шаблон «{template}»' if template else 'Импорт из ZIP',project,path,model,'ollama',{},None)
         db.execute('INSERT INTO messages(project_id,role,content,created_at) VALUES(?,?,?,?)',(project_id,'assistant',message,now))
     return detail(project_id,user_id)
 

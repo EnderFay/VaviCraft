@@ -40,7 +40,17 @@ async function api(path, options = {}, responseType = 'json') {
     const detail = data.detail;
     const error = new Error(typeof detail === 'string' ? detail : detail?.message || 'Проверьте заполненные поля и повторите запрос.');
     error.status = response.status; error.projectId = detail?.project_id;
-    if (Array.isArray(detail)) error.validation = detail;
+    if (Array.isArray(detail)) {
+      error.validation = detail;
+      const fields = {
+        password: 'Пароль должен содержать от 8 до 256 символов.',
+        email: 'Укажите корректный адрес электронной почты.',
+        name: 'Проверьте название или имя.',
+        prompt: 'Опишите сайт в пределах 12 000 символов.',
+      };
+      const field = detail[0]?.loc?.at(-1);
+      if (Object.hasOwn(fields, field)) error.message = fields[field];
+    }
     if (response.status === 401 && !path.includes('/auth/')) {
       user = null; currentProject = null; modelNames = []; selectedModel = '';
       resetWorkspace(); renderAccount(); showAuth();
@@ -69,6 +79,7 @@ function addMessage(text, type = 'assistant') {
 }
 function setBusy(value,label='Выполняем запрос…') {
   busy=value; const locked=value||projectIsLocked(); updateSend();
+  $('loading-label').textContent = label;
   $('prompt').disabled=locked; $('loading-preview').hidden=!value || selectedTab==='files';
   $('refresh').disabled=value||!siteUrl;
   $('model-select').disabled=locked||modelsLoading||!user||!modelNames.length;
@@ -83,7 +94,6 @@ function setBusy(value,label='Выполняем запрос…') {
   renderProgress();
 }
 function setPreview(deployment) {
-  const previousUrl=siteUrl;
   siteUrl = null;
   if (deployment?.url) {
     const url = new URL(deployment.url);
@@ -93,10 +103,16 @@ function setPreview(deployment) {
   const stopped = currentProject?.status === 'stopped' && !previewVersion;
   $('empty-preview-heading').textContent = stopped ? 'Сайт остановлен' : 'Ваш сайт начинается с одного сообщения';
   $('empty-preview-description').textContent = stopped ? 'Файлы и переписка сохранены. Нажмите «Запустить сайт», чтобы открыть предпросмотр.' : 'Опишите, что вы задумали, в чате слева. Мы превратим вашу идею в работающий сайт.';
+  if (!siteUrl && currentProject?.status === 'failed') {
+    $('empty-preview-heading').textContent = currentProject.version ? 'Файлы сайта сохранены' : 'Не удалось создать сайт';
+    $('empty-preview-description').textContent = currentProject.version
+      ? 'Проверьте Docker и нажмите «Запустить сайт». Файлы и скачивание ZIP доступны уже сейчас.'
+      : 'Проверьте сообщение в чате и повторите запрос.';
+  }
   $('site-frame').hidden = !siteUrl; $('empty-preview').hidden = !!siteUrl;
   $('preview-canvas').classList.toggle('has-site', !!siteUrl);
   $('open-site').classList.toggle('disabled', !siteUrl); $('open-site').setAttribute('aria-disabled', String(!siteUrl));
-  if (siteUrl) { if (siteUrl!==previousUrl) $('site-frame').src = siteUrl; $('open-site').href = siteUrl; }
+  if (siteUrl) { $('open-site').href = siteUrl; }
   else { $('site-frame').removeAttribute('src'); $('open-site').removeAttribute('href'); }
   $('address').textContent = siteUrl || 'Здесь появится ваш сайт'; $('refresh').disabled = busy || !siteUrl;
   visualEditor.refresh({projectId:currentProject?.id,versionId:previewVersion?.id||currentProject?.version?.id,url:siteUrl,editable:!!user&&!previewVersion&&!projectIsLocked()});
@@ -112,10 +128,11 @@ function resetWorkspace() {
   designVersionId=null;
   selectTab('site');
   document.querySelectorAll('#messages > .message').forEach((node,index) => { if (index > 0) node.remove(); });
-  $('suggestions').hidden = false; $('project-heading').textContent = 'Создадим что-то ваше.';
+  $('suggestions').hidden = false; $('project-heading').textContent = 'Какой сайт создаём?';
   $('welcome-message').hidden=false;
-  $('project-heading').classList.remove('project-heading-active'); $('workspace-label').textContent = 'РАБОЧЕЕ ПРОСТРАНСТВО';
-  $('context-note').textContent = '✧ Чем подробнее идея, тем точнее результат'; $('deploy-site').hidden = true; $('download-site').hidden = true;
+  $('messages').scrollTop = 0;
+  $('project-heading').classList.remove('project-heading-active'); $('workspace-label').textContent = 'СОЗДАТЬ С ИИ';
+  $('deploy-site').hidden = true; $('download-site').hidden = true;
   setPreview(null); setBusy(false);
 }
 function renderAccount() {
@@ -179,6 +196,7 @@ async function loadProjects() {
       const status = document.createElement('span'); status.className = `project-status ${project.status}`; status.textContent = labels[project.status] || project.status;
       button.append(title,description,meta,status); button.addEventListener('click', () => loadProject(project.id)); $('project-list').append(button);
     });
+    if (typeof templateGallery !== 'undefined') templateGallery.filterProjects();
   } catch (error) { notify(error.message); }
 }
 function renderProject(project) {
@@ -190,7 +208,7 @@ function renderProject(project) {
   } $('suggestions').hidden = project.messages.length > 0;
   $('welcome-message').hidden=project.messages.length>0;
   $('project-heading').textContent = project.name; $('project-heading').classList.add('project-heading-active');
-  $('workspace-label').textContent = 'СОХРАНЁННЫЙ ПРОЕКТ'; $('context-note').textContent = '✧ Переписка и версии сохраняются в вашем аккаунте';
+  $('workspace-label').textContent = 'СОХРАНЁННЫЙ ПРОЕКТ';
   const provider = project.provider || 'ollama';
   if (provider !== selectedProvider) {
     selectedProvider = provider; $('provider-select').value = provider; loadModels(project.model);
@@ -250,6 +268,7 @@ $('auth-form').addEventListener('submit', async event => {
     const data = await api(`/api/auth/${authMode}`, {method:'POST', body:JSON.stringify({email:$('auth-email').value, password:$('auth-password').value, ...(authMode === 'register' ? {name:$('auth-name').value} : {})})});
     user = data.user; $('auth-password').value = ''; $('auth-dialog').close(); renderAccount();
     await loadModels(); await loadProjects(); notify(`Добро пожаловать, ${user.name}!`);
+    if (typeof templateGallery !== 'undefined' && templateGallery.resume()) return;
     const remembered = rememberedProject(); if (remembered) await loadProject(remembered);
   } catch (error) { $('auth-error').textContent = error.message; $('auth-error').hidden = false; }
   finally { $('auth-submit').disabled = false; }
@@ -319,7 +338,9 @@ $('download-site').addEventListener('click', async () => {
 });
 function updateProjectControls() {
   const project = currentProject;
+  $('workspace').classList.toggle('is-start', !project && !busy);
   $('project-actions').hidden = !project;
+  $('jump-preview').disabled = busy || !project?.version;
   ['rename-project','delete-project','history-project'].forEach(id => $(id).disabled = busy || projectIsLocked() || !project || (id === 'history-project' && !project.version));
   $('stop-site').hidden = !project?.version || (project.status === 'stopped' && !previewVersion);
   $('stop-site').disabled = busy || projectIsLocked();
@@ -525,6 +546,15 @@ function selectTab(tab, location=null) {
     loadFiles();
   }
 }
+$('jump-preview').addEventListener('click', () => {
+  selectTab('site');
+  $('site-tab').focus({preventScroll: true});
+  $('preview-canvas').closest('.preview-panel').scrollIntoView({block:'start'});
+});
+$('jump-chat').addEventListener('click', () => {
+  $('project-heading').focus({preventScroll: true});
+  $('workspace').scrollIntoView({block:'start'});
+});
 $('site-tab').addEventListener('click',()=>selectTab('site'));
 $('files-tab').addEventListener('click',()=>selectTab('files'));
 async function loadFiles() {
@@ -586,8 +616,6 @@ $('usage-project').addEventListener('click',async()=>{
   } catch(error) { $('usage-summary').textContent=error.message; }
 });
 $('close-usage').addEventListener('click',()=>$('usage-dialog').close());
-function selectDevice(mobile) { $('preview-canvas').classList.toggle('mobile',mobile); ['desktop','mobile'].forEach(id => { const selected = (id === 'mobile') === mobile; $(id).classList.toggle('active',selected); $(id).setAttribute('aria-pressed',String(selected)); }); }
-$('desktop').addEventListener('click', () => selectDevice(false)); $('mobile').addEventListener('click', () => selectDevice(true));
 $('refresh').addEventListener('click', () => { if (siteUrl && visualEditor.context && !visualEditor.guardDrafts()) { visualEditor.refresh(visualEditor.context,true); notify('Предпросмотр обновлён'); } });
 async function initialize() {
   renderAccount();
@@ -596,6 +624,8 @@ async function initialize() {
     const remembered = rememberedProject(); if (remembered) await loadProject(remembered);
   } catch (error) { if (error.status !== 401) notify('Сервис недоступен. Проверьте запуск backend.'); }
 }
+if (typeof templateGallery !== 'undefined') templateGallery.init();
+if (typeof commandMenu !== 'undefined') commandMenu.init();
 visualEditor.init();
 codeEditor.init();
 if(typeof projectImages!=='undefined')projectImages.init();
@@ -633,7 +663,7 @@ document.addEventListener('keydown',event=>{
 });
 // A modal backdrop is retargeted to the dialog. Only dismiss a click that both
 // started and ended outside its visible rectangle, never a drag from its fields.
-['project-drawer','auth-dialog','rename-dialog','delete-dialog','versions-dialog','design-dialog','usage-dialog','images-dialog','metadata-dialog','help-dialog','insert-dialog'].forEach(id=>{
+['project-drawer','auth-dialog','rename-dialog','delete-dialog','versions-dialog','design-dialog','usage-dialog','images-dialog','metadata-dialog','help-dialog','insert-dialog','template-dialog','commands-dialog','width-dialog'].forEach(id=>{
   const dialog=$(id);let startedOnBackdrop=false;
   const outside=event=>{const rect=dialog.getBoundingClientRect();return event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom;};
   dialog.addEventListener('pointerdown',event=>{startedOnBackdrop=event.button===0&&event.target===dialog&&outside(event);});

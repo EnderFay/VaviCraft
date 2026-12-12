@@ -12,6 +12,8 @@ TEXT_EXTENSIONS = {'.html', '.htm', '.css', '.js', '.mjs', '.json', '.txt', '.sv
 
 
 def import_site(content):
+    if len(content) > MAX_ZIP_BYTES:
+        raise ValueError('ZIP превышает 25 МБ.')
     try:
         with ZipFile(BytesIO(content)) as archive:
             entries = archive.infolist()

@@ -20,6 +20,112 @@ window.addEventListener('load',async()=>{
     if(query.get('empty')){
       resetWorkspace();assert($('code-project').disabled&&!$('empty-preview').hidden,'empty project explains next action');
     }
+    if (query.get('empty') && innerWidth<=420) {
+      $('jump-templates').click();
+      await wait(300);
+    }
+    if(query.get('template') || query.get('commands')){
+      const until=async(test,label)=>{
+        for(let i=0;i<100;i++){if(test())return;await wait(50);}
+        throw new Error('Timed out: '+label);
+      };
+      if(query.get('template')){
+        await until(()=>$('template-grid').children.length===4,'gallery');
+        await until(()=>[...document.querySelectorAll('.template-cover')].every(image=>image.naturalWidth===1000),'cover images');
+        const signedIn = user;
+        if(query.get('template')==='guest'){
+          user=null;
+          renderAccount();
+        }
+        $('template-grid').firstElementChild.click();
+        assert($('template-dialog').open && $('template-frame').getAttribute('sandbox')==='', 'template opens without scripts');
+        $('template-phone').click();
+        assert($('template-frame').offsetWidth<=390, 'phone width in template dialog');
+        $('template-phone').click();
+        if(query.get('template')==='guest'){
+          // Keep the isolated fixture's session. Simulate the login response and offline Docker.
+          const originalFetch=window.fetch;
+          let copies=0;
+          window.fetch=(url,options)=>{
+            if(url==='/api/auth/login')return Promise.resolve(Response.json({user:signedIn}));
+            if(url==='/api/projects/from-template')copies++;
+            if(url.endsWith('/deploy'))return Promise.resolve(Response.json({detail:'Docker недоступен.'},{status:503}));
+            return originalFetch(url,options);
+          };
+          try{
+            $('template-name').value='Первый проект';
+            $('template-create').click();
+            assert($('auth-dialog').open && !copies,'guest must log in before saving');
+            $('auth-email').value='fixture@example.invalid';
+            $('auth-password').value='fixture-only';
+            $('auth-form').requestSubmit();
+            await until(()=>$('template-dialog').open,'resume selection after login');
+            assert($('template-name').value==='Первый проект'&&!copies,'login keeps the name and waits for confirmation');
+            $('template-create').click();
+            $('template-create').click();
+            await until(()=>!busy&&currentProject?.name==='Первый проект','offline saved copy');
+            assert(copies===1&&currentProject.version&&!$('deploy-site').hidden&&!$('download-site').disabled,'one retrievable copy if Docker is offline');
+          }finally{window.fetch=originalFetch;}
+        }
+        if(query.get('template')==='edit'){
+          $('template-name').value='Моя Карелия';
+          $('template-create').click();
+          await until(()=>!busy&&currentProject?.name==='Моя Карелия'&&visualEditor.mode==='edit'&&siteTools.ready,'create and edit');
+          assert(!currentProject.job && currentProject.version && siteUrl, 'template has a deployed version without AI');
+          if(innerWidth<=820){
+            $('jump-chat').click();
+            assert(document.activeElement===$('project-heading'),'mobile jump to chat');
+            $('jump-preview').click();
+            assert(document.activeElement===$('site-tab'),'mobile jump to site');
+          }
+          const initial=currentProject.version.id;
+          const frame=$('site-frame');
+          $('tablet').click();
+          assert(frame.clientWidth===768&&frame.getBoundingClientRect().width<=$('preview-canvas').clientWidth+1,'tablet viewport fits canvas');
+          $('canvas-width').click();
+          $('width-input').value='1170';$('width-form').requestSubmit();
+          assert(frame.clientWidth===1170&&!$('width-dialog').open,'custom width');
+          document.dispatchEvent(new KeyboardEvent('keydown',{altKey:true,code:'Digit3'}));
+          assert(frame.clientWidth===390 && $('mobile').getAttribute('aria-pressed')==='true','mobile key');
+          $('desktop').click();
+          assert(frame.clientWidth===$('preview-canvas').clientWidth && currentProject.version.id===initial,'fit does not change version');
+          const heading=siteTools.outline.find(node=>node.tag==='h1');
+          assert(!!heading,'template has editable heading');
+          $('element-tree').click();
+          const route=siteTools.outline.find(node=>node.tag==='a' && node.text.includes('Смотреть маршрут'));
+          $('outline-list').querySelector('[data-node="'+route.id+'"]').click();
+          await until(()=>visualEditor.selection?.node_id===route.id && !$('element-panel').hidden,'select template link');
+          $('element-text').value='Маршрут поездки';
+          $('element-text').dispatchEvent(new Event('input'));
+          $('apply-visual-drafts').click();
+          await until(()=>!busy&&currentProject.version.id!==initial&&siteTools.ready,'save template change');
+          const source=async()=> (await api('/api/projects/'+currentProject.id+'/files')).files['index.html'];
+          assert((await source()).includes('Маршрут поездки'),'editing template saves HTML');
+          const changed=currentProject.version.id;
+          $('undo-visual').click();
+          await until(()=>!busy&&currentProject.version.id!==changed&&siteTools.ready,'undo template change');
+          assert((await source()).includes('Смотреть маршрут'),'template keeps history');
+          siteTools.closeOutline();
+          $('projects-toggle').click();
+          await until(()=>$('project-list').textContent.includes('Моя Карелия'),'template in projects');
+          $('project-search').value='карелия';$('project-search').dispatchEvent(new Event('input'));
+          assert([...document.querySelectorAll('.project-item:not([hidden])')].every(node=>node.textContent.includes('Карелия'))&&$('project-no-results').hidden,'filter projects');
+          $('close-drawer').click();
+        }
+      }
+      if(query.get('template')!=='guest')document.dispatchEvent(new KeyboardEvent('keydown',{ctrlKey:true,code:'KeyK'}));
+      if(query.get('template')==='preview')assert(!$('commands-dialog').open,'modal blocks workspace shortcuts');
+      else if(query.get('template')!=='guest'){
+        assert($('commands-dialog').open,'keyboard opens commands');
+        const search=$('command-search');
+        search.value='планшет';
+        search.dispatchEvent(new Event('input'));
+        search.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}));
+        assert(!$('commands-dialog').open&&$('site-frame').clientWidth===768,'command changes viewport');
+        $('desktop').click();
+        if(query.get('commands'))$('commands-open').click();
+      }
+    }
     if(query.get('rtl'))document.documentElement.dir='rtl';
     if(query.get('long')){
       $('new-project').textContent='Neues Projekt erstellen';$('projects-toggle').textContent='Projekte verwalten';$('code-project').textContent='Quellcode bearbeiten';$('code-save').textContent='Änderungen speichern';$('project-heading').textContent='Wohnraumgestaltung und Architekturprojekte';

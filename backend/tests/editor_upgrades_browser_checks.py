@@ -67,14 +67,36 @@ def check_editor_upgrades(driver, result):
             raise RuntimeError(str(evaluated['exceptionDetails']))
         return evaluated['result'].get('value' if by_value else 'objectId')
 
+    def double_click_button():
+        # Dispatch a real double click so Chrome grants the sandbox focus for inline editing.
+        driver.evaluate("$('site-frame').scrollIntoView({block:'center',behavior:'instant'})")
+        point = inside("""(() => {
+            const button = document.querySelector('#draft-button');
+            button.scrollIntoView({block:'center',behavior:'instant'});
+            const rect = button.getBoundingClientRect();
+            return [rect.left + rect.width / 2, rect.top + rect.height / 2];
+        })()""")
+        left, top = driver.evaluate("""(() => {
+            const rect = $('site-frame').getBoundingClientRect();
+            return [rect.left, rect.top];
+        })()""")
+        for count in (1, 2):
+            for event in ('mousePressed', 'mouseReleased'):
+                driver.call('Input.dispatchMouseEvent', {
+                    'type': event, 'x': left + point[0], 'y': top + point[1],
+                    'button': 'left', 'buttons': int(event == 'mousePressed'), 'clickCount': count,
+                })
+
     def set_inline_text(text, key):
         arguments, context = frame_context()
         host = inside('document.activeElement', False)
         described = driver.call('DOM.describeNode', {'objectId':host,'depth':3,'pierce':True}, **arguments)
-        textarea = next(
+        textarea = next((
             child for root in described['node'].get('shadowRoots',[])
             for child in root.get('children',[]) if child['nodeName']=='TEXTAREA'
-        )
+        ), None)
+        if not textarea:
+            raise AssertionError('Inline editor did not get focus. Active node: ' + described['node']['nodeName'])
         resolve = {'backendNodeId': textarea['backendNodeId']}
         if context:
             resolve['executionContextId'] = context['contextId']
@@ -109,12 +131,12 @@ def check_editor_upgrades(driver, result):
             $('element-color').value='#234567';$('element-color').dispatchEvent(new Event('input'));""")
         wait(lambda:inside('getComputedStyle(document.querySelector("#draft-heading")).fontSize')=='31px')
         check('typography appears before creating a version',driver.evaluate('currentProject.version.id===qaInitial.version.id'))
-        inside("""document.querySelector('#draft-button').dispatchEvent(new MouseEvent('dblclick',{bubbles:true,composed:true}));true""")
+        double_click_button()
         wait(lambda:driver.evaluate("visualEditor.selection?.tag==='button'"))
         set_inline_text('Новая подпись', 'Enter')
         wait(lambda:inside('document.querySelector("#draft-button").textContent')=='Новая подпись')
         check('inline text and previous element style share one draft',driver.evaluate("visualEditor.drafts.size===2"))
-        inside("""document.querySelector('#draft-button').dispatchEvent(new MouseEvent('dblclick',{bubbles:true,composed:true}));true""")
+        double_click_button()
         set_inline_text('Отменённый ввод','Escape')
         wait(lambda:inside('document.querySelector("#draft-button").textContent')=='Новая подпись')
         check('Escape restores previous inline value',driver.evaluate("$('element-text').value==='Новая подпись'"))

@@ -22,6 +22,29 @@ def portable_path(name):
     return name
 
 
+def source_entries(files):
+    """Use one portable file layout for saved versions and their ZIP exports."""
+    if not isinstance(files, dict) or 'index.html' not in files or len(files) > 50:
+        raise ValueError('Нужен index.html и не более 50 исходных файлов.')
+    entries = {}
+    occupied = set()
+    total = 0
+    for name, content in files.items():
+        if not isinstance(name, str) or not isinstance(content, str):
+            raise ValueError('Некорректный формат исходных файлов.')
+        normalized = portable_path(name.replace('\\', '/'))
+        key = normalized.casefold()
+        if any(key == other or key.startswith(other + '/') or other.startswith(key + '/') for other in occupied):
+            raise ValueError('Имена файлов или папок совпадают.')
+        data = content.encode('utf-8')
+        total += len(data)
+        if total > 2_000_000:
+            raise ValueError('Размер исходников превышает 2 МБ.')
+        occupied.add(key)
+        entries[normalized] = data
+    return entries
+
+
 def image_extension(name):
     suffix = PurePosixPath(name).suffix.lower().lstrip('.')
     if suffix == 'jpeg':

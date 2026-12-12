@@ -107,6 +107,7 @@ class DockerOrchestrator:
                 image='nginx:alpine', name=f'vavicraft_app_{Path(project_path).name}',
                 volumes={str(Path(project_path).resolve()): {'bind': '/usr/share/nginx/html', 'mode': 'ro'}},
                 ports={'80/tcp': ('127.0.0.1', None)}, detach=True,
+                security_opt=['no-new-privileges:true'], pids_limit=128,
                 labels={'vavicraft.managed':'true', **({'vavicraft.project_id':project_id} if project_id else {})}, mem_limit='128m', nano_cpus=500_000_000)
             container.reload()
             port = int(container.ports['80/tcp'][0]['HostPort'])

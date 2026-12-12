@@ -3,14 +3,14 @@ import json
 import logging
 import re
 import httpx
-from pathlib import Path, PurePosixPath, PureWindowsPath
+from pathlib import Path
 from uuid import uuid4
 from pydantic import BaseModel, Field
 from app.config import settings
 from app.services.gigachat import gigachat_service
 from app.services.project_format import PROJECT_SCHEMA
 from app.services.token_usage import normalize_usage, publish_usage
-from app.services.images import asset_entries
+from app.services.images import asset_entries, source_entries
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +32,8 @@ class AIEngine:
 
     @staticmethod
     def parse_response(raw: str) -> GeneratedProject:
+        if len(raw) > 4_000_000:
+            raise ValueError('Модель вернула слишком большой ответ.')
         raw = raw.strip()
         candidates = [raw]
         candidates.extend(match.group(1).strip() for match in re.finditer(r'```(?:json|html)?[ \t]*\r?\n(.*?)```', raw, re.DOTALL | re.IGNORECASE))
@@ -48,9 +50,12 @@ class AIEngine:
             project.assets = {}
             return project
         # Accept a JSON object accompanied by explanatory prose.
-        for match in re.finditer(r'\{', raw):
+        decoder = json.JSONDecoder()
+        for attempt, match in enumerate(re.finditer(r'\{', raw)):
+            if attempt >= 64:
+                break
             try:
-                data, _ = json.JSONDecoder().raw_decode(raw[match.start():])
+                data, _ = decoder.raw_decode(raw, match.start())
             except json.JSONDecodeError:
                 continue
             if isinstance(data, dict) and 'project_name' in data and 'files' in data:
@@ -111,27 +116,14 @@ class AIEngine:
         return GeneratedProject(project_name='Демонстрационный сайт', files={'index.html': page.replace('PROMPT_TEXT', html.escape(prompt))}, is_demo=True)
 
     def save_project_to_disk(self, project: GeneratedProject, base_dir: str | None = None) -> str:
-        if 'index.html' not in project.files:
-            raise ValueError('В ответе модели отсутствует index.html.')
-        if len(project.files) > 50 or sum(len(value.encode('utf-8')) for value in project.files.values()) > 2_000_000:
-            raise ValueError('Сгенерированный проект превышает допустимый размер.')
+        sources = source_entries(project.files)
+        assets = asset_entries(project.assets, sources)
         root = Path(base_dir) if base_dir else Path(__file__).resolve().parents[2] / 'generated_projects'
-        project_path = (root / uuid4().hex).resolve()
-        validated = []
-        assets = asset_entries(project.assets, project.files)
-        for name, content in project.files.items():
-            relative = PurePosixPath(name.replace('\\', '/'))
-            if not name or relative.is_absolute() or PureWindowsPath(name).drive or '..' in relative.parts:
-                raise ValueError('Модель вернула недопустимый путь файла.')
-            target = (project_path / str(relative)).resolve()
-            if not target.is_relative_to(project_path) or target == project_path:
-                raise ValueError('Модель вернула недопустимый путь файла.')
-            validated.append((target, content))
-        for target, content in validated:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(content, encoding='utf-8')
-        for name, content in assets.items():
+        project_path = root.resolve() / uuid4().hex
+        project_path.mkdir(parents=True, exist_ok=False)
+        for name, content in {**sources, **assets}.items():
             target = project_path / name
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(content)
+            with target.open('xb') as output:
+                output.write(content)
         return str(project_path)

@@ -31,6 +31,15 @@ BROWSER_CANDIDATES=[
 ]
 BROWSER=next((path for path in BROWSER_CANDIDATES if path.name.lower() in ('chrome.exe','browser.exe') and path.is_file()),None)
 CASES=[
+    ('home-light',1440,960,'empty=1&theme=light'),
+    ('home-dark',1366,768,'empty=1&theme=dark'),
+    ('home-mobile',360,850,'empty=1&theme=light'),
+    ('guest-template',1280,850,'empty=1&template=guest&theme=light'),
+    ('template-preview',1280,850,'empty=1&template=preview&theme=light'),
+    ('template-mobile',320,840,'empty=1&template=preview&theme=dark'),
+    ('start-editor',1440,960,'empty=1&template=edit&theme=light'),
+    ('start-narrow',320,900,'empty=1&template=edit&theme=dark'),
+    ('command-palette',1280,860,'commands=1&theme=dark'),
     ('block-move-desktop',1440,1000,'block_move=1'),
     ('block-move-mobile',360,900,'block_move=1'),
     ('preview-toolbar-desktop',1440,1000,'toolbar=1&theme=dark'),
@@ -156,6 +165,31 @@ class DevTools:
         if 'exceptionDetails' in result:raise RuntimeError(str(result['exceptionDetails']))
         return result.get('result',{}).get('value')
 
+def render_covers(driver):
+    # Rebuild the static previews with --covers after changing the bundled templates.
+    base = Path(__file__).resolve().parents[1]
+    out = base.parent / 'frontend' / 'covers'
+    out.mkdir(exist_ok=True)
+    for source in sorted((base / 'app' / 'templates').glob('*.html')):
+        for width in (320, 390, 768, 1000):
+            driver.call('Emulation.setDeviceMetricsOverride', {
+                'width': width, 'height': 520, 'deviceScaleFactor': 1, 'mobile': False,
+            })
+            if width == 320:
+                driver.call('Page.navigate', {'url': source.as_uri()})
+            for _ in range(50):
+                if driver.evaluate('document.readyState === "complete" && location.href === ' + json.dumps(source.as_uri())):
+                    break
+                time.sleep(.1)
+            else:
+                raise RuntimeError(f'Cannot load {source.name}')
+            if driver.evaluate('document.documentElement.scrollWidth > innerWidth + 1'):
+                raise AssertionError(f'Overflow in {source.name} at {width}px')
+        screenshot = driver.call('Page.captureScreenshot', {'format':'webp', 'quality':94})
+        (out / (source.stem + '.webp')).write_bytes(base64.b64decode(screenshot['data']))
+        print('Cover: '+source.name, flush=True)
+
+
 def main():
     if BROWSER is None:raise RuntimeError('Не найден Chrome или Яндекс Браузер. Укажите VAVICRAFT_QA_BROWSER. Edge не используется.')
     print('QA browser: '+str(BROWSER),flush=True)
@@ -170,6 +204,9 @@ def main():
         else:raise RuntimeError('Isolated Chromium did not start')
         target=next(item for item in targets if item['type']=='page')
         driver=DevTools(target['webSocketDebuggerUrl']);driver.call('Page.enable');driver.call('Page.bringToFront')
+        if sys.argv[1:] == ['--covers']:
+            render_covers(driver)
+            return
         for name,width,height,query in cases:
             driver.call('Emulation.setDeviceMetricsOverride',{'width':width,'height':height,'deviceScaleFactor':1,'mobile':width<600})
             driver.call('Emulation.setTouchEmulationEnabled',{'enabled':width<600 and 'block_move=1' in query})

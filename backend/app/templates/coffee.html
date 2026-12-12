@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Полдень — кофе и завтраки</title>
+  <meta name="description" content="Кофейня по соседству. Варим кофе, печём булочки с корицей и подаём завтраки весь день.">
+  <style>
+    h1{white-space:pre-line;overflow-wrap:anywhere}
+    *{box-sizing:border-box}body{margin:0;background:#f9ecd4;color:#5a2319;font:17px/1.5 Georgia,serif}
+    header,footer,article{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+    header,footer{padding:22px 6%}header{border-bottom:1px solid #5a231944}header strong{font:bold italic 28px Georgia,serif;letter-spacing:-1px}
+    a{color:inherit;text-decoration:none;font:600 15px Arial,sans-serif}a:hover{text-decoration:underline}
+    .hero{display:grid;grid-template-columns:45% 55%;align-items:center;padding:1% 4% 2% 6%}
+    svg{width:100%;display:block}h1,h2{font:normal clamp(48px,7.3vw,115px)/.98 Georgia,serif;letter-spacing:-.06em;margin:20px 0}
+    p{margin:0 0 25px;max-width:34ch;font:clamp(16px,1.8vw,22px)/1.5 Arial,sans-serif}
+    .menu-link{display:inline-block;background:#8f301b;padding:15px 25px;color:#fff4d8;border-radius:32px}
+    #menu{background:#713527;color:#fff1d2;padding:5% 8%}h2{font-size:clamp(35px,5vw,64px)}
+    article{border-bottom:1px dashed #fff1d266}h3{font-weight:normal;font-size:22px}footer{min-height:145px}footer a{text-decoration:underline}
+    @media(max-width:630px){.hero{grid-template-columns:1fr;padding:25px 6% 0}h1{font-size:14vw}svg{max-width:390px;margin:auto}h3{font-size:17px}}
+  </style>
+</head>
+<body>
+  <header><strong>Полдень</strong><a href="#visit">Как нас найти ↗</a></header>
+  <main>
+    <section class="hero">
+      <div><h1>Кофе без
+спешки.</h1><p>Завтраки весь день, свежая выпечка и уютный столик у окна.</p><a class="menu-link" href="#menu">Открыть меню ↓</a></div>
+      <svg viewBox="0 0 490 440" role="img" aria-label="Терракотовая чашка капучино с молочным узором на клетчатой скатерти">
+        <defs>
+          <pattern id="tiles" width="56" height="56" patternUnits="userSpaceOnUse" patternTransform="rotate(-16)">
+            <rect width="56" height="56" fill="#ffe5ae"></rect><path d="M0 0H28V28H0ZM28 28H56V56H28Z" fill="#df724b"></path>
+          </pattern>
+          <radialGradient id="cup" cx=".35" cy=".35" r=".7"><stop stop-color="#fff3cd"></stop><stop offset="1" stop-color="#dd885a"></stop></radialGradient>
+        </defs>
+        <circle cx="248" cy="219" r="205" fill="url(#tiles)"></circle>
+        <ellipse cx="244" cy="254" rx="162" ry="153" fill="#562b1f" opacity=".6"></ellipse>
+        <circle cx="229" cy="221" r="158" fill="#f3cf96" stroke="#743425" stroke-width="4"></circle>
+        <circle cx="229" cy="215" r="155" fill="url(#cup)" stroke="#fff1cb" stroke-width="6"></circle>
+        <circle cx="229" cy="215" r="140" fill="none" stroke="#a64728" stroke-width="2"></circle>
+        <circle cx="244" cy="237" r="114" fill="#742418" opacity=".7"></circle>
+        <g transform="rotate(22 229 215)">
+          <rect x="317" y="188" width="84" height="54" rx="22" fill="none" stroke="#872811" stroke-width="20"></rect>
+          <rect x="317" y="183" width="84" height="54" rx="22" fill="none" stroke="#c8421d" stroke-width="16"></rect>
+          <circle cx="229" cy="215" r="114" fill="#be401c"></circle>
+          <circle cx="228" cy="209" r="102" fill="#8a3c18" stroke="#fff2d6" stroke-width="9"></circle>
+          <circle cx="228" cy="209" r="93" fill="#bb6528"></circle>
+          <path fill="#fff1d2" d="M228 291Q226 272 195 263C155 249 141 201 165 176Q166 231 218 247C186 234 164 192 188 164Q183 197 221 221C175 174 214 136 228 162C246 134 281 175 235 221Q274 195 268 164C293 191 267 234 238 247Q290 231 291 176C314 200 302 248 262 263Q233 274 228 291Z"></path>
+        </g>
+        <path d="M71 26Q71 77 19 77Q71 77 71 129Q71 77 123 77Q71 77 71 26M420 324Q420 365 464 365Q420 365 420 409Q420 365 378 365Q420 365 420 324" fill="#67261b"></path>
+      </svg>
+    </section>
+    <section id="menu"><h2>Любимое в меню</h2>
+      <article><h3>Капучино на овсяном молоке</h3><span>260 ₽</span></article>
+      <article><h3>Улитка с корицей</h3><span>190 ₽</span></article>
+      <article><h3>Бриошь с ягодным джемом</h3><span>350 ₽</span></article>
+    </section>
+  </main>
+  <footer id="visit"><div>ул. Садовая, 12<br>Ежедневно с 8 до 21</div><a href="mailto:cafe@example.com">Написать нам ↗</a></footer>
+</body>
+</html>

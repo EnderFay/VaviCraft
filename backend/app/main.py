@@ -1,4 +1,7 @@
+import mimetypes
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from app.http_policy import StudioPolicy
 from contextlib import asynccontextmanager
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
@@ -26,20 +29,22 @@ app = FastAPI(
     version="0.3.0", lifespan=lifespan
 )
 
-@app.middleware('http')
-async def protect_api(request, call_next):
-    if request.url.path.startswith('/api/') and request.method not in ('GET', 'HEAD', 'OPTIONS'):
-        origin = request.headers.get('origin')
-        if (origin and origin != str(request.base_url).rstrip('/')) or request.headers.get('x-vavicraft') != '1':
-            return JSONResponse({'detail': 'Запрос отклонён. Откройте приложение на адресе сервера.'}, status_code=403)
-    response = await call_next(request)
-    if request.url.path.startswith('/api/'):
-        response.headers['Cache-Control'] = 'no-store'
-    return response
+app.add_middleware(StudioPolicy)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request, error):
+    # The editor needs the field path and error code, never passwords or file contents.
+    issues = [{'type': issue['type'], 'loc': issue['loc']} for issue in error.errors()[:20]]
+    return JSONResponse({'detail': issues}, status_code=422)
 
 # Подключаем наш промт-роутер
 app.include_router(projects_router)
 app.include_router(auth_router)
+# Windows may register .js as text/plain. Serve scripts with an explicit web MIME type.
+mimetypes.add_type('text/javascript', '.js')
+mimetypes.add_type('text/css', '.css')
+mimetypes.add_type('image/webp', '.webp')
 app.mount('/app', StaticFiles(directory=Path(__file__).resolve().parents[2] / 'frontend', html=True), name='frontend')
 
 @app.get("/")

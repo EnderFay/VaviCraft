@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Такт — планировщик задач</title>
+  <meta name="description" content="Такт объединяет задачи и календарь команды в одном приложении. Посмотрите возможности и запросите доступ.">
+  <style>
+    h1{white-space:pre-line;overflow-wrap:anywhere}
+    *{box-sizing:border-box}body{margin:0;background:#151523;color:#fff;font:16px/1.5 Arial,sans-serif}
+    header,footer,.row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+    header,footer{padding:22px 6%}strong{font-size:23px;letter-spacing:-1px}strong span,.accent{color:#d2fc65;font-style:normal}
+    a{color:inherit;text-decoration:none;font-size:15px}a:hover{text-decoration:underline}
+    .hero{display:grid;grid-template-columns:1fr 1fr;gap:6%;padding:5% 6% 9%;align-items:center;background:radial-gradient(ellipse at 86% 55%,#443781,transparent 54%)}
+    h1{font-size:clamp(52px,6.6vw,120px);line-height:1;letter-spacing:-.065em;margin:0 0 22px}
+    p{font-size:clamp(16px,1.8vw,22px);color:#c4c6dd;margin:0 0 27px;max-width:34ch}
+    .cta{display:inline-block;padding:15px 23px;border-radius:12px;background:#d2fc65;color:#171924;font-weight:bold}
+    .demo{background:#faf9ff;color:#232132;border-radius:24px;padding:7%;box-shadow:0 28px 65px #0e072880;transform:rotate(-5deg)}
+    .row b{font-size:clamp(21px,2.4vw,36px);letter-spacing:-.05em}.row span{background:#eeeaff;border-radius:15px;padding:5px 12px;font-size:13px}
+    .days{display:flex;gap:3%;margin:7% 0;justify-content:space-between}.days span{color:#5d5a74;font-size:13px;padding:10px 3%;border-radius:8px}.days .today{color:white;background:#6550d6}
+    .task{padding:4%;border-radius:12px;margin-top:3%;font-weight:bold;font-size:clamp(14px,1.7vw,22px);background:#d6fa83}
+    .task:nth-last-child(2){background:#e5e2ff}.task:last-child{background:#ffd7c7}
+    time{margin-right:5%;font-weight:400;font-variant-numeric:tabular-nums}
+    #features{background:#27273a;padding:6%;display:grid;grid-template-columns:repeat(2,1fr);gap:30px}
+    h2{color:#d2fc65;letter-spacing:-.04em;font-size:30px;margin:0 0 12px}footer{min-height:130px}footer a{text-decoration:underline}
+    @media(max-width:680px){.hero,#features{grid-template-columns:1fr;gap:36px;padding:32px 7% 62px}h1{font-size:12vw}.demo{padding:5%}.days span{padding:6px 2%}.task{font-size:13px}}
+  </style>
+</head>
+<body>
+  <header><strong><span>◩</span> такт</strong><a href="#features">Возможности ↓</a></header>
+  <main>
+    <section class="hero">
+      <div><h1>День
+в своём
+<span class="accent">ритме.</span></h1><p>Планы команды, встречи и личные задачи в одном календаре.</p><a class="cta" href="#contact">Получить доступ ↗</a></div>
+      <div class="demo">
+        <div class="row"><b>Мой день</b><span>3 задачи</span></div>
+        <div class="days"><span>Пн</span><span>Вт</span><span class="today">Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span></div>
+        <div class="task"><time>10:00</time>Встреча команды</div>
+        <div class="task"><time>12:30</time>Эскизы проекта</div>
+        <div class="task"><time>16:00</time>Презентация</div>
+      </div>
+    </section>
+    <section id="features">
+      <article><h2>План на день</h2><p>Переносите задачи в свободные часы. Утром вы сразу увидите, с чего начать.</p></article>
+      <article><h2>Общий календарь</h2><p>Выберите время встречи, когда вся команда свободна.</p></article>
+    </section>
+  </main>
+  <footer id="contact"><strong>Попробуйте Такт</strong><a href="mailto:takt@example.com">Запросить приглашение ↗</a></footer>
+</body>
+</html>

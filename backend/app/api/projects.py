@@ -4,7 +4,7 @@ from uuid import uuid4
 import json
 from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator
 from starlette.concurrency import run_in_threadpool
 from app import storage, job_storage
 from app.api.auth import current_user
@@ -65,6 +65,43 @@ def projects(user: dict = Depends(current_user)):
 @router.get('/projects/{project_id}')
 def project_detail(project_id: str, user: dict = Depends(current_user)):
     return storage.detail(project_id, user['id'])
+
+
+# Only bundled, read-only examples are shown to guests. User projects stay private.
+TEMPLATES = {
+    'north': ('Север', 'Путешествия'),
+    'forma': ('Форма', 'Портфолио'),
+    'coffee': ('Полдень', 'Кофейня'),
+    'takt': ('Такт', 'Приложение'),
+}
+
+
+def template_source(key):
+    if key not in TEMPLATES:
+        raise HTTPException(404, 'Шаблон не найден.')
+    return (Path(__file__).resolve().parents[1] / 'templates' / f'{key}.html').read_text(encoding='utf-8')
+
+
+@router.get('/templates')
+def templates():
+    return [{'id': key, 'name': name, 'category': category, 'html': template_source(key)}
+            for key, (name, category) in TEMPLATES.items()]
+
+
+class TemplateRequest(BaseModel):
+    model_config = {'extra': 'forbid'}
+    template: str = Field(min_length=1, max_length=32)
+    name: str = Field(min_length=1, max_length=100)
+
+
+@router.post('/projects/from-template', status_code=201)
+def create_template_project(request: TemplateRequest, user: dict = Depends(current_user)):
+    name = request.name.strip()
+    if not name:
+        raise HTTPException(422, 'Введите название проекта.')
+    data = GeneratedProject(project_name=name, files={'index.html': template_source(request.template)})
+    path = ai_engine.save_project_to_disk(data)
+    return storage.save_import(user['id'], data, path, settings.AI_MODEL, template=TEMPLATES[request.template][0])
 
 
 @router.post('/projects/import', status_code=201)
@@ -142,6 +179,8 @@ async def execute_generation_job(job_id,catalog_validated=False):
     except Exception as error:
         if isinstance(error,HTTPException):
             message,code=str(error.detail),error.status_code
+        elif isinstance(error, ValidationError):
+            message,code='Модель вернула некорректную структуру проекта.',422
         elif isinstance(error,ValueError):
             message,code=str(error),422
         elif isinstance(error,RuntimeError):

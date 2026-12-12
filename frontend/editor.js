@@ -278,6 +278,18 @@ function vaviPreviewBridge(config) {
     editText(target);
   },true);
   document.addEventListener('submit',event=>{if(config.mode==='edit'){event.preventDefault();event.stopImmediatePropagation();}},true);
+  if (config.mode === 'edit') {
+    document.addEventListener('keydown', event => {
+      if (!event.isTrusted || event.isComposing || event.shiftKey || event.repeat) return;
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.code === 'KeyK') {
+        event.preventDefault();
+        send('commands');
+      } else if (event.altKey && !event.ctrlKey && !event.metaKey && ['Digit1','Digit2','Digit3'].includes(event.code)) {
+        event.preventDefault();
+        send('device', {code: event.code});
+      }
+    });
+  }
   window.addEventListener('message',event=>{
     if(config.mode!=='edit'||event.source!==parent||event.data?.vavicraft!==config.channel) return;
     const mode = event.data.type;
@@ -389,7 +401,11 @@ const visualEditor={
     this.key=key;this.selection=null;this.channel=null;this.offsetRevision=0;this.el('element-panel').hidden=true;
     if(typeof quickInsert!=='undefined')quickInsert.reset();
     if(typeof siteTools!=='undefined')siteTools.resetOutline(this.mode!=='edit');
-    this.el('site-frame').removeAttribute('srcdoc');
+    // Avoid a second navigation to about:blank between two sandboxed documents.
+    // The old bridge is disconnected until the new version is ready.
+    const frame = this.el('site-frame');
+    if (!context.url) frame.removeAttribute('srcdoc');
+    frame.inert = true;
     const request=++this.request;
     this.el('editor-status').textContent='Загружаем страницу…';
     try {
@@ -410,12 +426,19 @@ const visualEditor={
       const pageUrl=this.pageUrl();
       const config={channel:this.channel,mode:this.mode,page:this.page,pages:data.pages.map(page=>page.path),pageUrl,scrollX:this.scroll.x,scrollY:this.scroll.y,hash:this.hash};
       const code=`(${vaviPreviewBridge.toString()})(${JSON.stringify(config)})`.replace(/<\/script/gi,'<\\/script');
-      const injection=`<base href="${pageUrl.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')}"><script>${code}<\/script>`;
-      const source=/<head\b[^>]*>/i.test(data.html)?data.html.replace(/<head\b[^>]*>/i,head=>head+injection):injection+data.html;
-      this.el('site-frame').srcdoc=source;
+      const base = pageUrl.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+      // Editing works on the saved DOM. Only our bridge runs here. Test mode runs the site's JS.
+      const nonce = this.mode === 'edit' ? crypto.randomUUID().replace(/-/g,'') : '';
+      const policy = nonce ? `<meta http-equiv="Content-Security-Policy" content="script-src 'nonce-${nonce}'; frame-src 'none'; connect-src 'none'; form-action 'none'">` : '';
+      const injection = `${policy}<base href="${base}"><script${nonce ? ' nonce="'+nonce+'"' : ''}>${code}</script>`;
+      const prefix = data.html.match(/^\s*(?:<!doctype\s+html\s*>\s*)?(?:<html\b[^>]*>\s*)?(?:<head\b[^>]*>)?/i)[0];
+      const source = prefix + injection + data.html.slice(prefix.length);
+      frame.srcdoc=source;
+      frame.inert=false;
       this.el('address').textContent=pageUrl;this.el('open-site').href=pageUrl;
     } catch(error) {
       if(request!==this.request) return;
+      frame.removeAttribute('srcdoc');
       this.key=null;
       if(error.status===404&&this.page!=='index.html') {this.page='index.html';return this.refresh(context,true);}
       this.el('editor-status').textContent=error.message;
@@ -626,6 +649,13 @@ const visualEditor={
     window.addEventListener('message',event=>{
       if(event.source!==this.el('site-frame').contentWindow||!this.channel||event.data?.vavicraft!==this.channel) return;
       const message=event.data;
+      if (this.mode === 'edit' && typeof commandMenu !== 'undefined') {
+        if (message.type === 'commands') commandMenu.open();
+        if (message.type === 'device') {
+          const device = {Digit1:'desktop', Digit2:'tablet', Digit3:'mobile'}[message.code];
+          if (device) commandMenu.run(commandMenu.available().find(item => item.id === device));
+        }
+      }
       if(message.type==='ready'&&typeof siteTools!=='undefined')siteTools.previewReady();
       if(message.type==='missing-node'&&typeof siteTools!=='undefined')siteTools.missingIssueNode(message.node_id);
       if(message.type==='navigate'&&this.mode==='test') this.go(message.page,message.hash||'',message.search||'');

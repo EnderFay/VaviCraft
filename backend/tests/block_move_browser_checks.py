@@ -19,7 +19,19 @@ article{min-height:32px;padding:12px;background:white}
 
 
 def check_block_move(driver, result, mobile):
-    frame_session = None
+    frame_session = frame_id = None
+
+    def attach_preview():
+        # A new sandboxed document may have a new Chrome target after a version change.
+        nonlocal frame_session, frame_id
+        targets = driver.call('Target.getTargets')['targetInfos']
+        frame = next((target for target in targets if target['type']=='iframe' and target['url']=='about:srcdoc'), None)
+        target_id = frame['targetId'] if frame else None
+        if target_id != frame_id:
+            frame_id = target_id
+            frame_session = (driver.call('Target.attachToTarget', {'targetId': frame_id, 'flatten': True})['sessionId']
+                             if frame_id else None)
+
 
     def check(value, label):
         result['checks'][label] = bool(value)
@@ -95,6 +107,7 @@ def check_block_move(driver, result, mobile):
 
     def after_save(version):
         wait(lambda: driver.evaluate('!busy && siteTools.ready') and current_version() != version, 'saved version ready')
+        attach_preview()
 
     def open_settings(element_id):
         driver.evaluate(f"""(() => {{
@@ -121,10 +134,7 @@ def check_block_move(driver, result, mobile):
         }})()""")
         wait(lambda: driver.evaluate('siteTools.ready && visualEditor.mode==="edit"'), 'edit preview ready')
         driver.evaluate("$('site-frame').scrollIntoView({block:'center'})")
-        targets = driver.call('Target.getTargets')['targetInfos']
-        frame = next((target for target in targets if target['type']=='iframe' and target['url']=='about:srcdoc'), None)
-        if frame:
-            frame_session = driver.call('Target.attachToTarget', {'targetId':frame['targetId'], 'flatten':True})['sessionId']
+        attach_preview()
         driver.evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
         source_box = element_box('qa-card')
         card = (source_box[2]-8, source_box[1]+8)

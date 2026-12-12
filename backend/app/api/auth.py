@@ -1,6 +1,7 @@
 import re
 import time
 from collections import defaultdict, deque
+from threading import Lock
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
 from app import storage
@@ -10,6 +11,7 @@ from app.services.images import decode_image, MIME_TYPES
 router = APIRouter(prefix='/api/auth', tags=['Account'])
 COOKIE_NAME = 'vavicraft_session'
 attempts = defaultdict(deque)
+attempts_lock = Lock()
 
 class Credentials(BaseModel):
     email: str = Field(max_length=254)
@@ -48,23 +50,25 @@ def current_user(request: Request):
     return storage.session_user(request.cookies.get(COOKIE_NAME))
 
 def limit_attempts(request):
-    now = time.monotonic()
     ip = request.client.host if request.client else 'local'
-    for key in list(attempts):
-        if not attempts[key] or attempts[key][-1] < now - 60:
-            del attempts[key]
-    queue = attempts[ip]
-    while queue and queue[0] < now - 60:
-        queue.popleft()
-    if len(queue) >= 15:
-        raise HTTPException(429, 'Слишком много попыток. Подождите минуту.')
-    queue.append(now)
+    with attempts_lock:
+        now = time.monotonic()
+        for key in list(attempts):
+            if not attempts[key] or attempts[key][-1] <= now - 60:
+                del attempts[key]
+        queue = attempts[ip]
+        while queue and queue[0] <= now - 60:
+            queue.popleft()
+        if len(queue) >= 15:
+            raise HTTPException(429, 'Слишком много попыток. Подождите минуту.',
+                                headers={'Retry-After': str(int(queue[0] + 60 - now) + 1)})
+        queue.append(now)
 
 def login_session(response, user, request):
     storage.revoke_session(request.cookies.get(COOKIE_NAME))
     token = storage.create_session(user['id'])
     response.set_cookie(COOKIE_NAME, token, max_age=storage.SESSION_SECONDS, httponly=True,
-                        secure=settings.COOKIE_SECURE, samesite='strict', path='/api')
+                        secure=settings.COOKIE_SECURE or request.url.scheme == 'https', samesite='strict', path='/api')
     return {'user': user}
 
 @router.post('/register', status_code=201)
