@@ -64,6 +64,33 @@ class PageToolsTests(unittest.TestCase):
         files=self.client.get(base+'/files').json()['files'];self.assertIn('&lt;script&gt;',files['pages/about.html']);self.assertEqual(files['index.html'],PAGE)
         nohead=set_metadata('<html><body>Hello</body></html>',{'title':'New','description':'Text'});self.assertEqual(metadata(nohead)['title'],'New')
 
+    def test_device_variants_round_trip_and_validate_layout_targets(self):
+        project,base=self.setup_project()
+        version=project['version']['id']
+        node=self.node(PAGE,'first')
+        request={'base_version_id':version,'page':'index.html','node_id':node}
+        devices={'desktop':{'font_size':32,'columns':4},'tablet':{'padding_y':10,'columns':2},'mobile':{'columns':1}}
+        preview=self.client.post(base+'/elements/preview',json={
+            'base_version_id':version,'page':'index.html','edits':[{'node_id':node,**devices}],
+        })
+        self.assertEqual(preview.status_code,200,preview.text)
+        self.assertIn('@media(600px < width < 1024px)',preview.json()['html'])
+        for invalid in ({'tablet':{'columns':13}},{'desktop':{'navigation':'row'}},{'hover':{'columns':2}}):
+            rejected=self.client.post(base+'/elements',json={**request,**invalid})
+            self.assertEqual(rejected.status_code,422,rejected.text)
+        changed=self.client.post(base+'/elements',json={**request,**devices})
+        self.assertEqual(changed.status_code,200,changed.text)
+        version=changed.json()['version']['id']
+        options=self.client.get(base+'/element-options',params={'page':'index.html','node_id':node,'version_id':version}).json()
+        self.assertEqual({device:options[device] for device in devices},devices)
+        reset=self.client.post(base+'/elements',json={**request,'base_version_id':version,'tablet':{}})
+        self.assertEqual(reset.status_code,200,reset.text)
+        with ZipFile(BytesIO(self.client.get(base+'/download').content)) as archive:
+            source=archive.read('index.html').decode()
+        self.assertIn('@media(min-width:1024px)',source)
+        self.assertIn('@media(max-width:600px)',source)
+        self.assertNotIn('@media(600px < width < 1024px)',source)
+
     def test_rejections_and_stale_versions_leave_project_idle(self):
         project,base=self.setup_project();version=project['version']['id'];node=self.node(PAGE,'first')
         for endpoint,payload in [('/structure',{'page':'index.html','node_id':node,'action':'up'}),('/structure',{'page':'index.html','node_id':node,'action':'insert','kind':'image','image_path':'../x.png'}),('/metadata',{'page':'index.html','favicon':'https://example.com/x.png'}),('/elements',{'page':'index.html','node_id':node,'mobile':{'font_size':0}}),('/elements',{'page':'index.html','node_id':node,'hover':{'color':'#112233'}})]:

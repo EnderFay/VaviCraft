@@ -5,14 +5,26 @@ const codeEditor={
   draftKey(){return this.draftOwner&&this.projectId?`vavicraft.draft.${this.draftOwner}.${this.projectId}`:null;},
   persistDraft(){
     clearTimeout(this.draftTimer);const key=this.draftKey(),names=this.changed();if(!key||!names.length)return;
-    try{localStorage.setItem(key,JSON.stringify({versionId:this.versionId,files:Object.fromEntries(names.map(name=>[name,this.drafts[name]])),updatedAt:Date.now()}));if(this.el('code-autosave-status'))this.el('code-autosave-status').textContent='Черновик сохранён в браузере';}
-    catch(_){if(this.el('code-local-status'))this.el('code-local-status').textContent='Не удалось сохранить черновик в браузере. Скопируйте код или сохраните версию.';if(this.el('code-local-note'))this.el('code-local-note').hidden=false;}
+    const value={versionId:this.versionId,files:Object.fromEntries(names.map(name=>[name,this.drafts[name]])),updatedAt:Date.now()};
+    if(this.draftRecord){
+      const saved=this.draftRecord.write(value);
+      this.el('code-autosave-status').textContent=saved?this.draftRecord.message():'';
+      if(!saved){
+        this.el('code-local-status').textContent=this.draftRecord.message();
+        this.el('code-local-note').hidden=false;
+      }
+      return;
+    }
+    try{localStorage.setItem(key,JSON.stringify(value));}
+    catch(_){this.el('code-local-status').textContent='Не удалось сохранить черновик в браузере.';this.el('code-local-note').hidden=false;}
   },
   queueDraft(){clearTimeout(this.draftTimer);if(!this.changed().length){this.removeDraft();return;}this.draftTimer=setTimeout(()=>this.persistDraft(),250);},
-  removeDraft(){clearTimeout(this.draftTimer);try{const key=this.draftKey();if(key)localStorage.removeItem(key);}catch(_){}this.localDraft=null;if(this.el('code-local-note'))this.el('code-local-note').hidden=true;if(this.el('code-autosave-status'))this.el('code-autosave-status').textContent='';if(!this.loading&&!this.saving)this.el('code-content').disabled=false;},
+  removeDraft(){clearTimeout(this.draftTimer);if(this.draftRecord)this.draftRecord.write(null);else try{const key=this.draftKey();if(key)localStorage.removeItem(key);}catch(_){}this.localDraft=null;if(this.el('code-local-note'))this.el('code-local-note').hidden=true;if(this.el('code-autosave-status'))this.el('code-autosave-status').textContent='';if(!this.loading&&!this.saving)this.el('code-content').disabled=false;},
   findDraft(){
     this.localDraft=null;
-    try{const raw=localStorage.getItem(this.draftKey());if(raw){const value=JSON.parse(raw);if(Number.isInteger(value.versionId)&&value.files&&typeof value.files==='object'&&!Array.isArray(value.files)&&Object.keys(value.files).length>0&&Object.keys(value.files).length<=50&&Object.values(value.files).every(text=>typeof text==='string'))this.localDraft=value;}}catch(_){}
+    const key=this.draftKey();
+    this.draftRecord=typeof LocalDraft!=='undefined'&&key?new LocalDraft(key):null;
+    try{const value=this.draftRecord?this.draftRecord.value:JSON.parse(key?localStorage.getItem(key):null);if(value){if(Number.isInteger(value.versionId)&&value.files&&typeof value.files==='object'&&!Array.isArray(value.files)&&Object.keys(value.files).length>0&&Object.keys(value.files).length<=50&&Object.values(value.files).every(text=>typeof text==='string'))this.localDraft=value;}}catch(_){}
     this.el('code-content').disabled=!!this.localDraft;
     if(this.el('code-local-note'))this.el('code-local-note').hidden=!this.localDraft;
     if(this.localDraft&&this.el('code-local-status'))this.el('code-local-status').textContent=this.localDraft.versionId===this.versionId?'Найден несохранённый черновик в этом браузере.':'Найден черновик старой версии. Его можно открыть для копирования; сохранение будет заблокировано.';
@@ -28,6 +40,7 @@ const codeEditor={
   current(){return this.projectId===currentProject?.id&&this.versionId===currentProject?.version?.id&&!previewVersion;},
   setOpen(value){
     this.isOpen=value;this.el('code-dialog').hidden=!value;
+    if(typeof pulse!=='undefined')pulse.codeState(value);
     this.el('workspace').classList.toggle('code-open',value);
     this.el('code-project').setAttribute('aria-expanded',String(value));
     this.el('code-project').classList.toggle('active',value);
@@ -39,6 +52,7 @@ const codeEditor={
     this.el('code-status').textContent=this.saving?'Сохраняем новую версию…':this.loading?'Загружаем исходники…':this.loadError?'Код не загружен. Нажмите ↻, чтобы повторить.':!this.current()?'Открыта другая версия. Вернитесь к проекту или обновите код.':count?`Не сохранено файлов: ${count}`:'Все изменения сохранены';
     const lines=(this.el('code-content').value||'').split('\n').length;
     this.queueLines();
+    if(typeof pulse!=='undefined')pulse.files();
     this.el('code-line-count').textContent=`Строк: ${lines}`;
   },
   setWrap(value,persist=true){
@@ -59,6 +73,7 @@ const codeEditor={
     if(typeof getComputedStyle!=='function'||!input.clientWidth){gutter.textContent=lines.map((_,index)=>index+1).join('\n');return;}
     gutter.style.width=Math.max(40,String(lines.length).length*8+18)+'px';
     const style=getComputedStyle(input),width=input.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+    if(typeof pulse!=='undefined')pulse.highlight(input,gutter);
     const key={value,width,font:style.font,wrap:this.wrap};
     if(this.lineCache&&Object.keys(key).every(name=>this.lineCache[name]===key[name])){gutter.scrollTop=input.scrollTop;return;}
     const lineHeight=parseFloat(style.lineHeight)||22;
@@ -81,6 +96,8 @@ const codeEditor={
   },
   clear(){
     this.persistDraft();
+    this.draftRecord=null;
+    if(typeof pulse!=='undefined')pulse.resetFiles();
     this.request++;this.projectId=null;this.versionId=null;this.original={};this.drafts={};this.file='';this.loading=false;this.loadError=null;this.pendingAction=null;
     this.el('code-content').value='';this.el('code-file').replaceChildren();this.setOpen(false);
     if(this.el('code-new-name'))this.el('code-new-name').value='';
@@ -91,9 +108,11 @@ const codeEditor={
     if(!currentProject?.version||busy||projectIsLocked()||previewVersion) return;
     if(this.isOpen&&!force){this.close();return;}
     if(this.changed().length){this.pendingAction=()=>{this.clear();this.open();};this.el('code-discard-note').hidden=false;return;}
+    if(typeof pulse!=='undefined')pulse.resetFiles();
     const project=currentProject,request=++this.request;
     this.draftOwner=user?.id||null;
     this.projectId=project.id;this.versionId=project.version.id;this.original={};this.drafts={};
+    this.draftRecord=null;
     this.loading=true;this.loadError=null;this.setOpen(true);
     this.el('code-error').hidden=true;this.el('code-discard-note').hidden=true;
     this.el('code-content').value='';this.el('code-file').replaceChildren();this.el('code-file-name').textContent='Загружаем файлы…';
@@ -119,9 +138,9 @@ const codeEditor={
     this.update();
   },
   followPage(page){if(this.isOpen&&this.current()&&Object.prototype.hasOwnProperty.call(this.drafts,page))this.showFile(page);},
-  close(){
+  close(after){
     if(this.saving) return;
-    this.pendingAction=()=>{this.clear();this.el('code-project').focus();};
+    this.pendingAction=()=>{this.clear();this.el('code-project').focus();after?.();};
     if(this.changed().length){this.el('code-discard-note').hidden=false;return;}
     this.pendingAction();
   },
@@ -136,7 +155,15 @@ const codeEditor={
       const project=await api(`/api/projects/${this.projectId}/source`,{method:'POST',body:JSON.stringify({base_version_id:this.versionId,files:Object.fromEntries(names.map(name=>[name,this.drafts[name]]))})});
       this.removeDraft();
       this.original={...this.drafts};this.versionId=project.version.id;
-      renderProject(project);notify('Код сохранён новой версией. AI-токены не расходовались.');
+      const field=this.el('code-content'), value=field.value;
+      const {selectionStart,selectionEnd,selectionDirection,scrollTop,scrollLeft}=field;
+      // Start a new browser undo history at the saved text.
+      field.value='';
+      field.value=value;
+      field.setSelectionRange(selectionStart,selectionEnd,selectionDirection);
+      field.scrollTop=scrollTop;
+      field.scrollLeft=scrollLeft;
+      renderProject(project);
     } catch(error){this.el('code-error').textContent=error.message;this.el('code-error').hidden=false;await refreshCurrentAfterError(this.projectId);}
     finally{this.saving=false;this.el('code-content').disabled=false;this.el('code-file').disabled=false;this.update();setBusy(false);await loadProjects();}
   },
@@ -151,6 +178,7 @@ const codeEditor={
     try{
       const project=await api(`/api/projects/${id}/files`,{method:'POST',body:JSON.stringify({base_version_id:version,name})});
       renderProject(project);this.el('code-new-name').value='';
+      if(this.el('new-file-menu'))this.el('new-file-menu').open=false;
       setBusy(false);await this.open({force:true,focus:false});
       if(this.current()&&Object.prototype.hasOwnProperty.call(this.drafts,name))this.showFile(name);
       notify('Файл создан. Для перехода на новую страницу добавьте ссылку на неё.');
@@ -168,7 +196,7 @@ const codeEditor={
     this.el('code-wrap').addEventListener('click',()=>this.setWrap(!this.wrap));
     if(typeof ResizeObserver==='function'){this.lineObserver=new ResizeObserver(()=>this.queueLines());this.lineObserver.observe(this.el('code-content'));}
     else window.addEventListener('resize',()=>this.queueLines());
-    this.el('code-project').addEventListener('click',()=>this.open());
+    this.el('code-project').addEventListener('click',()=>typeof pulse==='undefined'?this.open():pulse.openCode());
     this.el('code-close').addEventListener('click',()=>this.close());
     this.el('code-reload').addEventListener('click',()=>this.open({force:true}));
     this.el('code-dialog').addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();this.close();}});
@@ -180,7 +208,7 @@ const codeEditor={
       if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){event.preventDefault();this.save(event);return;}
       if(event.key==='Tab'&&!event.shiftKey){event.preventDefault();const input=this.el('code-content'),start=input.selectionStart,end=input.selectionEnd;input.setRangeText('  ',start,end,'end');this.drafts[this.file]=input.value;this.update();this.queueDraft();}
     });
-    this.el('code-content').addEventListener('scroll',()=>{this.el('code-lines').scrollTop=this.el('code-content').scrollTop;});
+    this.el('code-content').addEventListener('scroll',()=>{this.el('code-lines').scrollTop=this.el('code-content').scrollTop;if(typeof pulse!=='undefined')pulse.scrollCode();});
     this.el('code-form').addEventListener('submit',event=>this.save(event));
     window.addEventListener('beforeunload',event=>{this.persistDraft();if(this.changed().length){event.preventDefault();event.returnValue='';}});
   },

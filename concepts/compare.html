@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VaviCraft — Выбор концепции</title>
+<link rel="stylesheet" href="compare.css"><script defer src="compare.js"></script>
+</head><body>
+<header><strong><svg width="26" viewBox="0 0 36 32"><path fill="#aeafff" d="M0 3h9l10 21-4 7h-2zM14 3h8l2 5-4 8zM27 3h9L22 31h-5l-1-2z"/></svg>VaviCraft</strong> <span>Simply Clever</span></header>
+<main><div class="top"><div><h1>Три взгляда на студию</h1><p>Выберите экран для сравнения. Нажмите на макет, чтобы открыть его в браузере.</p></div>
+<nav aria-label="Экран сравнения"><button data-mode="home" aria-pressed="true">Старт</button><button data-mode="preview" aria-pressed="false">Просмотр</button><button data-mode="code" aria-pressed="false">Код</button><button data-mode="design" aria-pressed="false">Дизайн</button></nav></div>
+<section><article id="pulse">
+<a href="index.html#pulse" target="_blank" rel="noopener">
+<img src="screens/pulse-home.webp" alt="Открыть Pulse">
+<h2><small>01</small> Pulse<span>↗</span></h2></a>
+<h3>Запрос в центре</h3>
+<p>Идея сразу попадает в чат. Режимы собраны вверху, свойства открываются справа.</p><p><b>Для первого запуска.</b> Удобно начать с нуля и переключаться между задачами.</p>
+<p class="con">Для возврата к недавнему проекту нужен ещё один клик.</p></article><article id="paper">
+<a href="index.html#paper" target="_blank" rel="noopener">
+<img src="screens/paper-home.webp" alt="Открыть Paper">
+<h2><small>02</small> Paper<span>↗</span></h2></a>
+<h3>Визуальная студия</h3>
+<p>Карусель примеров рядом с запросом. Макет лежит на светлом холсте, инструменты под рукой внизу.</p><p><b>Для авторов и дизайнеров.</b> Сильная подача портфолио, магазинов и брендов.</p>
+<p class="con">Панель свойств забирает высоту у макета.</p></article><article id="grid">
+<a href="index.html#grid" target="_blank" rel="noopener">
+<img src="screens/grid-home.webp" alt="Открыть Grid">
+<h2><small>03</small> Grid<span>↗</span></h2></a>
+<h3>Рабочая станция</h3>
+<p>Недавние проекты и поиск на старте. В студии слева закреплены режимы, из чата можно открыть файл.</p><p><b>Для постоянной работы.</b> Короткий путь к проекту, коду и истории версий.</p>
+<p class="con">Больше инструментов на первом экране. Их нужно освоить.</p></article></section>
+<aside><h3>Мой выбор — Pulse</h3><p>Оставить один главный вход через запрос и взять из Grid быстрый доступ к недавним проектам для тех, кто возвращается. Из Paper перенести просмотр примеров перед стартом. Так на первом экране останется одно решение — что создать.</p></aside>
+<details><summary>Как пробовать прототипы</summary><p>В каждой концепции откройте пример или нажмите на подсказку и отправьте запрос. В «Дизайне» выберите заголовок, сдвиньте его мышью с Shift или измените ширину за угол. Нажмите «Передать в чат» и предложите правку. В «Коде» измените текст в index.html и нажмите Ctrl + S. В «Просмотре» проверьте телефон и полный экран. Esc вернёт панели.</p>
+<p>Кнопка с названием концепции или Alt + 1 / 2 / 3 переключает оформление того же проекта. Открыв макеты из этой таблицы, можно сравнить их в отдельных вкладках. Поиск проектов — Ctrl + K.</p>
+<p>Данные хранятся в памяти открытой вкладки. После перезагрузки правки сбросятся. Доступны три заранее подготовленных сайта. Вложения используются только для локального предпросмотра. Ответы ИИ, вход и публикация имитируются. Код поддерживает подмножество HTML и CSS без выполнения скриптов.</p></details>
+<details><summary>Наблюдения по интерфейсам и источники</summary><p>В нынешней VaviCraft приглашение написать запрос занимает боковую колонку, а галерея шаблонов — основную часть экрана. Код, просмотр и редактирование открываются разными контролами. В прототипах старт отделён от студии, а три режима видны вместе.</p>
+<p>На старте <a href="https://lovable.dev/">Lovable</a> даёт короткое обещание результата, <a href="https://v0.app/">v0</a> предлагает начать с задачи или шаблона. Поэтому в Pulse сначала виден запрос, а в Paper можно отталкиваться от визуального примера.</p>
+<p>В <a href="https://support.bolt.new/building/quickstart">Bolt</a> можно указать на элемент из диалога. В <a href="https://v0.app/docs/design-mode">v0</a> и <a href="https://lovable.dev/blog/introducing-visual-edits">Lovable</a> точные изменения доступны прямо на макете. В каждом варианте выбранный объект можно передать в чат.</p>
+<p>У <a href="https://help.figma.com/hc/en-us/articles/360039832014-Design-prototype-and-explore-layer-properties-in-the-right-sidebar">Figma</a> и <a href="https://docs.replit.com/design/visual-editor">Replit</a> свойства зависят от выделения. В Pulse и Grid они находятся справа, в Paper — снизу, чтобы сохранить ширину холста. По примеру <a href="https://www.framer.com/help/articles/how-to-preview-your-site/">Framer</a> проверка адаптивности вынесена к макету.</p>
+<p>В <a href="https://cursor.com/changelog/2-3">Cursor</a> можно настроить расположение рабочих панелей, а <a href="https://linear.app/docs/search">Linear</a> сокращает путь к задаче через поиск. В Grid можно быстро найти проект, открыть файл из ответа ассистента и свернуть диалог.</p></details>
+</main></body></html>

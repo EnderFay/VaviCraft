@@ -90,7 +90,7 @@ if (Test-LocalPort) {
 }
 
 Write-Host "VaviCraft: $serverUrl/app/" -ForegroundColor Green
-Write-Host 'Оставьте эту консоль открытой. Остановка: Ctrl + C. Ollama нужна только при выборе локального провайдера.'
+Write-Host 'Оставьте эту консоль открытой. Остановка: Ctrl + C.'
 if ($OpenBrowser) { Start-Process "$serverUrl/app/" }
 Push-Location -LiteralPath $backendRoot
 try { & $pythonPath -m uvicorn app.main:app --host 127.0.0.1 --port $Port }

@@ -6,7 +6,8 @@ class Element{
 async function main(){
   const elements=new Map([...fs.readFileSync(path.join(__dirname,'../index.html'),'utf8').matchAll(/id="([^"]+)"/g)].map(match=>[match[1],new Element()]));
   const storage=new Map(),project={id:'project',version:{id:1}};
-  const context=vm.createContext({document:{getElementById:id=>elements.get(id)},user:{id:'alice'},currentProject:project,previewVersion:null,busy:false,projectIsLocked:()=>false,visualEditor:{page:'index.html'},Option:class{constructor(text,value){this.text=text;this.value=value;}},window:{matchMedia:()=>({matches:false})},localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)},api:async()=>({version_id:project.version.id,files:{'index.html':'Original','styles.css':'body{}'}}),setTimeout,clearTimeout});
+  const context=vm.createContext({document:{getElementById:id=>elements.get(id)},user:{id:'alice'},currentProject:project,previewVersion:null,busy:false,projectIsLocked:()=>false,visualEditor:{page:'index.html'},Option:class{constructor(text,value){this.text=text;this.value=value;}},window:{matchMedia:()=>({matches:false})},localStorage:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)},api:async()=>({version_id:project.version.id,files:{'index.html':'Original','styles.css':'body{}'}}),setTimeout,clearTimeout});
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'../local-drafts.js'),'utf8'),context);
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../code-editor.js'),'utf8'),context);const editor=vm.runInContext('codeEditor',context);
   await editor.open();editor.drafts['index.html']='Local draft';editor.persistDraft();
   const key='vavicraft.draft.alice.project';assert.equal(JSON.parse(storage.get(key)).files['index.html'],'Local draft');

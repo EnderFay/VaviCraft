@@ -25,6 +25,20 @@ const blockLibrary = {
     try{
       const data=await api(`/api/projects/${context.projectId}/blocks?version_id=${context.versionId}`);
       if(request!==this.request||!$('block-library-dialog').open)return;
+      const formRow=document.createElement('li');
+      const formTitle=document.createElement('strong');
+      formTitle.textContent='Форма заявки';
+      const insertForm=document.createElement('button');
+      insertForm.type='button';
+      insertForm.className='button';
+      insertForm.textContent='Вставить форму';
+      insertForm.disabled=!visualEditor.selection;
+      insertForm.addEventListener('click',()=>{
+        $('block-library-dialog').close();
+        workspaceTools.structure('insert',false,'contact-form');
+      });
+      formRow.append(formTitle,insertForm);
+      $('block-library-list').append(formRow);
       const items=[...data.blocks.map(block=>({...block,linked:false})),...data.components.map(block=>({...block,linked:true}))];
       for(const item of items){
         const row=document.createElement('li');
@@ -56,11 +70,6 @@ const blockLibrary = {
           row.append(source);
         }
         $('block-library-list').append(row);
-      }
-      if(!items.length){
-        const empty=document.createElement('li');
-        empty.textContent='Библиотека пуста.';
-        $('block-library-list').append(empty);
       }
     }catch(error){$('block-library-status').textContent=error.message;}
   },

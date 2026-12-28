@@ -60,6 +60,135 @@ class BackgroundTests(unittest.TestCase):
         stats=self.client.get(base+'/usage').json()
         self.assertEqual(stats['summary']['total_tokens'],30)
 
+    def test_discussion_persists_advice_without_a_project_version(self):
+        self.register()
+        project = self.generate()
+        base = '/api/projects/' + project['id']
+        version = project['version']['id']
+        original = self.client.get(base + '/files').json()['files']
+        saved = self.client.put(base + '/memory', json={'revision': 0, 'memory': {'goal': 'Private brief'}})
+        self.assertEqual(saved.status_code, 200, saved.text)
+        self.engine.reset_mock()
+        self.docker.reset_mock()
+        calls = []
+
+        async def answer(messages, model, usage, *, schema, max_tokens):
+            self.assertIsNone(schema)
+            calls.append(messages)
+            await usage({'state': 'reported', 'input_tokens': 8, 'output_tokens': 2, 'total_tokens': 10})
+            return 'Try a single clear primary action.'
+
+        with (
+            patch('app.api.projects.settings.DEMO_MODE', False),
+            patch('app.api.projects.ai_engine.ollama_response', side_effect=answer),
+        ):
+            for prompt in ('How can I improve the opening?', 'Where should I put the button?'):
+                response = self.client.post(base + '/discuss', json={
+                    'prompt': prompt, 'provider': 'ollama', 'model': 'phi3:mini',
+                })
+                self.assertEqual(response.status_code, 200, response.text)
+        self.assertIn('Private brief', calls[0][-1]['content'])
+        self.assertEqual(calls[1][1]['content'], 'How can I improve the opening?')
+        self.assertEqual(calls[1][2]['content'], 'Try a single clear primary action.')
+        self.assertEqual(self.client.get(base).json()['version']['id'], version)
+        self.assertEqual(self.client.get(base + '/files').json()['files'], original)
+        self.assertEqual(len([row for row in response.json()['messages'] if row['kind'] == 'discussion']), 4)
+        self.assertEqual(self.client.get(base + '/usage').json()['summary']['total_tokens'], 20)
+        self.engine.assert_not_awaited()
+        self.docker.assert_not_called()
+        self.register('another@example.com')
+        denied = self.client.post(base + '/discuss', json={'prompt': 'test', 'provider': 'ollama', 'model': 'phi3:mini'})
+        self.assertEqual(denied.status_code, 404, denied.text)
+
+    def test_reference_image_only_reaches_a_vision_model_and_is_not_in_later_history(self):
+        from test_images import ENCODED
+
+        self.register()
+        project = self.generate()
+        base = '/api/projects/' + project['id']
+        prompt = {'prompt': 'Describe the reference', 'model': 'phi3:mini', 'provider': 'ollama'}
+        seen = []
+
+        async def answer(messages, *_args, **_kwargs):
+            seen.append(messages)
+            return 'The reference has a clear focal point.'
+
+        with (
+            patch('app.api.projects.settings.DEMO_MODE', False),
+            patch('app.api.projects.supports_vision', return_value=False) as vision,
+            patch('app.api.projects.ai_engine.ollama_response', side_effect=answer) as model,
+        ):
+            blocked = self.client.post(base + '/discuss', json={**prompt, 'images': [ENCODED]})
+            self.assertEqual(blocked.status_code, 422, blocked.text)
+            cloud = self.client.post(base + '/discuss', json={**prompt, 'provider': 'gigachat', 'images': [ENCODED]})
+            self.assertEqual(cloud.status_code, 422, cloud.text)
+            invalid = self.client.post(base + '/discuss', json={**prompt, 'images': ['invalid payload']})
+            self.assertEqual(invalid.status_code, 422, invalid.text)
+            self.assertNotIn('invalid payload', invalid.text)
+            model.assert_not_awaited()
+            vision.return_value = True
+            response = self.client.post(base + '/discuss', json={**prompt, 'images': [ENCODED]})
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(seen[0][-1]['images'], [ENCODED])
+            self.assertNotIn(ENCODED, response.text)
+            following = self.client.post(base + '/discuss', json=prompt)
+            self.assertEqual(following.status_code, 200, following.text)
+            self.assertTrue(all('images' not in message for message in seen[1]))
+        self.assertEqual(self.client.get(base).json()['version']['id'], project['version']['id'])
+
+    def test_project_memory_is_private_and_generation_uses_the_queued_snapshot(self):
+        self.register()
+        project = self.generate()
+        base = '/api/projects/' + project['id']
+        memory = self.client.get(base + '/memory').json()
+        self.assertEqual(memory, {'memory': {}, 'revision': 0})
+        version = project['version']['id']
+        saved = self.client.put(base + '/memory', json={
+            'revision': 0, 'memory': {'goal': '  Initial goal  ', 'constraints': 'Keep the logo'},
+        })
+        self.assertEqual(saved.json(), {'memory': {'goal': 'Initial goal', 'constraints': 'Keep the logo'}, 'revision': 1})
+        self.assertEqual(self.client.get(base).json()['version']['id'], version)
+        self.assertEqual(self.client.put(base + '/memory', json={'revision': 0, 'memory': {}}).status_code, 409)
+        self.assertEqual(self.client.put(base + '/memory', json={'revision': 1, 'memory': {'goal': 'x' * 801}}).status_code, 422)
+        self.engine.reset_mock()
+        memory_settings = patch('app.api.projects.settings.DEMO_MODE', False)
+        memory_settings.start()
+        self.addCleanup(memory_settings.stop)
+        with patch.object(job_storage, 'claim_next', return_value=None):
+            queued = self.client.post('/api/projects/generate', json={
+                'project_id': project['id'], 'prompt': 'Refresh the site', 'background': True,
+            })
+            self.assertEqual(queued.status_code, 202, queued.text)
+            self.assertNotIn('memory', queued.json()['job'])
+            changed = self.client.put(base + '/memory', json={
+                'revision': 1, 'memory': {'goal': 'Updated goal'},
+            })
+            self.assertEqual(changed.status_code, 200, changed.text)
+            self.engine.assert_not_awaited()
+        done = wait_for(lambda: self.client.get(base).json(), lambda data: data['job']['status'] == 'ready')
+        self.assertEqual(done['memory'], {'goal': 'Updated goal'})
+        sent = self.engine.await_args.args[0]
+        self.assertIn('Initial goal', sent)
+        self.assertIn('Keep the logo', sent)
+        self.assertNotIn('Updated goal', sent)
+        self.assertEqual(done['job']['prompt'], 'Refresh the site')
+        self.register('another@example.com')
+        self.assertEqual(self.client.get(base + '/memory').status_code, 404)
+        self.assertEqual(self.client.put(base + '/memory', json={'revision': 2, 'memory': {}}).status_code, 404)
+
+    def test_preserves_provider_diagnostic_with_failed_job(self):
+        from app.services.provider_error import ProviderError
+
+        self.register()
+        self.engine.side_effect = ProviderError('timeout', 'Provider timed out.')
+        response = self.client.post('/api/projects/generate', json={'prompt': 'Coffee', 'background': True})
+        self.assertEqual(response.status_code, 202, response.text)
+        url = '/api/projects/' + response.json()['id']
+        project = wait_for(lambda: self.client.get(url).json(), lambda data: data['job']['status'] == 'failed')
+        self.assertEqual(project['job']['diagnostic'], 'timeout')
+        self.assertEqual(project['job']['error'], 'Provider timed out.')
+        self.engine.assert_awaited_once()
+
     def test_background_queue_runs_one_model_request_at_a_time(self):
         self.register(); started=threading.Event(); release=threading.Event(); self.addCleanup(release.set)
         async def slow(*args,**kwargs):

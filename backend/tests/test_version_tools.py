@@ -1,5 +1,7 @@
 import unittest
 from io import BytesIO
+from pathlib import Path
+from unittest.mock import patch
 from zipfile import ZipFile
 import test_accounts
 from test_images import ENCODED, PNG
@@ -21,6 +23,92 @@ class VersionToolTests(unittest.TestCase):
         project=self.generate();self.engine.reset_mock();self.catalog.reset_mock()
         storage.finish_operation(project['id'],'stopped');self.docker.reset_mock()
         return project,'/api/projects/'+project['id']
+
+    def test_delete_saved_version_protects_active_and_retains_project(self):
+        project, base = self.setup_project()
+        original = project['version']['id']
+        saved = self.client.post(base+'/source', json={
+            'base_version_id': original, 'files': {'styles.css': 'body { color: red }'},
+        })
+        self.assertEqual(saved.status_code, 200, saved.text)
+        active = saved.json()['version']['id']
+        with storage.connection() as db:
+            path = Path(db.execute('SELECT disk_path FROM versions WHERE id=?', (original,)).fetchone()[0])
+        with patch('app.api.projects.docker_orchestrator.remove_project') as remove:
+            self.assertEqual(self.client.delete(f'{base}/versions/{active}').status_code, 409)
+            remove.assert_not_called()
+            removed = self.client.delete(f'{base}/versions/{original}')
+            self.assertEqual(removed.status_code, 200, removed.text)
+            remove.assert_called_once()
+            self.assertEqual([version['id'] for version in remove.call_args.args[1]], [original])
+            self.assertEqual(self.client.delete(f'{base}/versions/{original}').status_code, 404)
+        self.assertFalse(path.exists())
+        self.assertEqual(removed.json()['status'], 'stopped')
+        self.assertEqual(removed.json()['version']['id'], active)
+        self.assertIsNone(removed.json()['version']['undo_version_id'])
+        self.assertEqual(self.client.get(base+'/files').json()['files']['styles.css'], 'body { color: red }')
+
+    def test_code_and_ai_share_history_without_another_generation(self):
+        project, base = self.setup_project()
+        first = project['version']['id']
+        source = self.client.post(base + '/source', json={
+            'base_version_id': first, 'files': {'styles.css': 'body { color: red }'},
+        })
+        self.assertEqual(source.status_code, 200, source.text)
+        edited = source.json()['version']
+        self.assertEqual(edited['undo_version_id'], first)
+        self.engine.return_value = GeneratedProject(project_name='Generated', files={'index.html': '<p>AI</p>'})
+        response = self.client.post('/api/projects/generate', json={
+            'project_id': project['id'], 'prompt': 'Change the site',
+        })
+        self.assertEqual(response.status_code, 200, response.text)
+        generated = response.json()['version']
+        self.assertEqual(generated['undo_version_id'], edited['id'])
+        with storage.connection() as db:
+            db.execute('UPDATE versions SET undo_version_id=NULL WHERE id=?', (generated['id'],))
+        storage.initialize()
+        self.assertEqual(self.client.get(base).json()['version']['undo_version_id'], edited['id'])
+
+        def step(direction, current):
+            result = self.client.post(base + '/' + direction + '-visual', json={'base_version_id': current})
+            self.assertEqual(result.status_code, 200, result.text)
+            return result.json()['version']['id']
+
+        current = step('undo', generated['id'])
+        self.assertEqual(self.client.get(base + '/files').json()['files']['styles.css'], 'body { color: red }')
+        current = step('undo', current)
+        self.assertEqual(self.client.get(base + '/files').json()['files']['styles.css'], 'body{}')
+        current = step('redo', current)
+        current = step('redo', current)
+        self.assertEqual(self.client.get(base + '/files').json()['files']['index.html'], '<p>AI</p>')
+        self.engine.assert_awaited_once()
+
+    def test_version_snapshot_loads_saved_assets_and_does_not_activate_version(self):
+        project, base = self.setup_project()
+        version = project['version']['id']
+        upload = self.client.post(base + '/images', json={
+            'base_version_id': version, 'name': 'photo.png', 'content': ENCODED,
+        }).json()
+        picture = upload['path']
+        version = upload['project']['version']['id']
+        response = self.client.post(base + '/source', json={'base_version_id': version, 'files': {
+            'pages/about.html': '<link rel="stylesheet" href="../styles.css">'
+                f'<img src="../{picture}"><script>dynamicContent()</script><a href="other.html">Link</a>',
+            'styles.css': f'body {{ background: url("{picture}"); }}',
+        }})
+        self.assertEqual(response.status_code, 200, response.text)
+        saved = response.json()['version']['id']
+        url = base + f'/versions/{saved}/snapshot'
+        snapshot = self.client.get(url, params={'page': 'pages/about.html'})
+        self.assertEqual(snapshot.status_code, 200, snapshot.text)
+        html = snapshot.json()['html']
+        self.assertIn('data:text/css;base64,', html)
+        self.assertIn('data:image/png;base64,' + ENCODED, html)
+        self.assertNotIn('dynamicContent()', html)
+        self.assertNotIn('href="other.html"', html)
+        self.assertEqual(self.client.get(url, params={'page': 'missing.html'}).status_code, 404)
+        self.assertEqual(self.client.get(base).json()['version']['id'], saved)
+        self.docker.assert_not_called()
 
     def test_create_files_pages_zip_limits_stale_and_conflicts(self):
         project,base=self.setup_project();version=project['version']['id']
@@ -61,10 +149,13 @@ class VersionToolTests(unittest.TestCase):
         undone=self.client.post(base+'/undo-visual',json={'base_version_id':current['id']})
         self.assertEqual(undone.status_code,200,undone.text);self.assertNotEqual(undone.json()['version']['id'],version)
         self.assertEqual(self.client.get(base+'/files').json()['files'],files)
-        self.assertIsNone(undone.json()['version']['undo_version_id'])
+        self.assertEqual(undone.json()['version']['undo_version_id'],project['version']['id'])
         self.assertEqual(self.client.get(base+'/images').json()['images'][0]['path'],name)
         self.assertEqual(self.client.get(base+'/usage').json(),usage)
-        self.assertEqual(self.client.post(base+'/undo-visual',json={'base_version_id':undone.json()['version']['id']}).status_code,409)
+        previous=self.client.post(base+'/undo-visual',json={'base_version_id':undone.json()['version']['id']})
+        self.assertEqual(previous.status_code,200,previous.text)
+        self.assertEqual(self.client.get(base+'/images').json()['images'],[])
+        self.assertIsNone(previous.json()['version']['undo_version_id'])
         self.engine.assert_not_awaited();self.docker.assert_not_called()
 
     def test_delete_used_image_requires_confirmation_preserves_history(self):
@@ -85,7 +176,7 @@ class VersionToolTests(unittest.TestCase):
         self.assertEqual(comparison['images'],[{'path':name,'kind':'deleted'}])
         self.assertEqual(comparison['files'],[])
 
-    def test_visual_design_undo_persists_and_nonvisual_version_blocks_it(self):
+    def test_design_history_persists_and_file_creation_can_be_undone(self):
         project,base=self.setup_project();version=project['version']['id']
         design=self.client.post(base+'/design',json={'base_version_id':version,'background':'#ffffff'}).json()
         self.assertEqual(design['version']['undo_version_id'],version)
@@ -95,7 +186,7 @@ class VersionToolTests(unittest.TestCase):
         self.assertEqual(result.status_code,200,result.text)
         self.assertEqual(self.client.get(base+'/editor').json()['design'],{})
         create=self.client.post(base+'/files',json={'base_version_id':result.json()['version']['id'],'name':'new.js'}).json()
-        self.assertIsNone(create['version']['undo_version_id'])
+        self.assertEqual(create['version']['undo_version_id'],result.json()['version']['id'])
 
     def test_compare_private_version_scope_and_literal_code(self):
         project,base=self.setup_project();version=project['version']['id']

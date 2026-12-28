@@ -21,7 +21,7 @@ function setup({stored=null,systemDark=false,blocked=false}={}){
 }
 {
   const theme=setup({stored:'dark'});
-  assert.equal(theme.root.dataset.theme,'dark');assert.equal(theme.meta.content,'#121b16');
+  assert.equal(theme.root.dataset.theme,'dark');assert.equal(theme.meta.content,'#0b0b0e');
   theme.ready();assert.equal(theme.button.attributes['aria-pressed'],'true');
   theme.button.click();assert.equal(theme.root.dataset.theme,'light');assert.equal(theme.storage.get('vavicraft.theme'),'light');
   assert.equal(theme.button.attributes['aria-pressed'],'false');assert.equal(theme.root.dataset.themeSwitching,undefined);

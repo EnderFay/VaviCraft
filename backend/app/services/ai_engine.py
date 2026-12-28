@@ -7,6 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 from pydantic import BaseModel, Field
 from app.config import settings
+from app.services.provider_error import ProviderError
 from app.services.gigachat import gigachat_service
 from app.services.project_format import PROJECT_SCHEMA
 from app.services.token_usage import normalize_usage, publish_usage
@@ -81,26 +82,41 @@ class AIEngine:
                 [{'role': 'system', 'content': self.system_prompt}, *(history or []),
                  {'role': 'user', 'content': user_prompt}], model or settings.GIGACHAT_MODEL,on_usage=on_usage)
             return self.parse_response(content)
+        content = await self.ollama_response(
+            [{'role': 'system', 'content': self.system_prompt}, *(history or []),
+             {'role': 'user', 'content': user_prompt}],
+            model, on_usage, schema=PROJECT_SCHEMA, max_tokens=4096)
+        return self.parse_response(content)
+
+    async def ollama_response(self, messages, model, on_usage, *, schema, max_tokens):
         try:
             async with httpx.AsyncClient(timeout=httpx.Timeout(settings.AI_TIMEOUT, connect=10), trust_env=False) as client:
-                response = await client.post(settings.ollama_url + '/api/chat', json={
+                payload = {
                     'model': model or settings.AI_MODEL,
-                    'messages': [{'role': 'system', 'content': self.system_prompt}, *(history or []),
-                                 {'role': 'user', 'content': user_prompt}],
-                    'format': PROJECT_SCHEMA, 'stream': False,
-                    'options': {'temperature': 0.1, 'num_predict': 4096}
-                })
+                    'messages': messages,
+                    'stream': False,
+                    'options': {'temperature': 0.1, 'num_predict': max_tokens},
+                }
+                if schema is not None:
+                    payload['format'] = schema
+                response = await client.post(settings.ollama_url + '/api/chat', json=payload)
                 response.raise_for_status()
                 data = response.json()
             await publish_usage(on_usage,normalize_usage(data,'ollama'))
             if data.get('done_reason') == 'length':
-                raise ValueError('Модель не завершила код сайта в пределах лимита ответа. Попробуйте создать более простой сайт.')
+                raise ValueError('Модель не завершила ответ в пределах лимита. Попробуйте сократить запрос.')
             content = data.get('message', {}).get('content')
             if not isinstance(content, str) or not content.strip():
                 raise ValueError('Модель вернула пустой ответ. Повторите запрос.')
-            return self.parse_response(content)
+            return content
         except httpx.TimeoutException as error:
-            raise RuntimeError(f'Ollama не ответила за {settings.AI_TIMEOUT:g} секунд. Проверьте работу модели или увеличьте AI_TIMEOUT в .env и перезапустите backend.') from error
+            raise ProviderError('timeout', f'Ollama не ответила за {settings.AI_TIMEOUT:g} секунд. Проверьте работу модели или увеличьте AI_TIMEOUT в .env и перезапустите backend.') from error
+        except httpx.HTTPStatusError as error:
+            if error.response.status_code == 404:
+                raise ProviderError('model', 'Ollama не нашла модель. Обновите список и выберите установленную модель.') from error
+            raise ProviderError('unavailable', 'Ollama отклонила запрос. Проверьте состояние модели в Ollama.') from error
+        except httpx.RequestError as error:
+            raise ProviderError('connection', 'Связь с Ollama потеряна. Проверьте, запущена ли Ollama, и значение OLLAMA_URL.') from error
         except ValueError:
             raise
         except Exception as error:

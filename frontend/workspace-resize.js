@@ -8,17 +8,17 @@
   const handles={};
   const persist=()=>{try{localStorage.setItem('vavicraft.panels',JSON.stringify(saved));}catch(_) {}};
   function layout(){
-    const stacked=innerWidth<=820,three=innerWidth>1180&&workspace.classList.contains('code-open');
+    const stacked=innerWidth<=820,three=innerWidth>1180&&workspace.classList.contains('code-open')&&!workspace.classList.contains('code-focused');
     const style=getComputedStyle(workspace),gap=parseFloat(style.columnGap)||0;
     const available=workspace.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-gap*(three?2:1);
     const minChat=three?264:280,minCode=320,minPreview=three?360:300;
-    let chatWidth=Math.min(Math.max(saved.chat??(three?300:340),minChat),available-minPreview-(three?minCode:0));
+    let chatWidth=workspace.classList.contains("chat-folded")?0:Math.min(Math.max(saved.chat??(three?300:340),minChat),available-minPreview-(three?minCode:0));
     const codeWidth=three?Math.min(Math.max(saved.code??380,minCode),available-minPreview-chatWidth):0;
     workspace.style.setProperty('--chat-width',chatWidth+'px');
     workspace.style.setProperty('--code-width',codeWidth+'px');
     const rect=workspace.getBoundingClientRect(),rtl=style.direction==='rtl';
     for(const [key,panel] of [['chat',chat],['code',preview]]){
-      const handle=handles[key];handle.hidden=stacked||(key==='code'&&!three);
+      const handle=handles[key];handle.hidden=stacked||workspace.classList.contains('is-start')||workspace.classList.contains('site-wide')||(key==='chat'&&!chatWidth)||(key==='code'&&!three);
       if(handle.hidden)continue;
       const panelRect=panel.getBoundingClientRect();
       handle.style.left=((rtl?panelRect.left-gap/2:panelRect.right+gap/2)-rect.left-7)+'px';

@@ -3,37 +3,66 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#f7f8fa">
+  <meta name="theme-color" content="#f6f6fa">
   <title>VaviCraft — от идеи к сайту</title>
-  <script src="/app/theme.js"></script>
+  <script src="/app/theme.js?v=pulse2"></script>
   <link rel="stylesheet" href="/app/styles.css">
-  <link rel="stylesheet" href="/app/workspace.css">
-  <link rel="stylesheet" href="/app/theme.css">
+  <link rel="stylesheet" href="/app/workspace.css?v=local-forms">
+  <link rel="stylesheet" href="/app/theme.css?v=pulse2">
   <link rel="stylesheet" href="/app/studio.css">
-  <script src="/app/editor.js" defer></script>
-  <script src="/app/code-editor.js" defer></script>
-  <script src="/app/workspace-resize.js" defer></script>
-  <script src="/app/images.js" defer></script>
-  <script src="/app/version-tools.js" defer></script>
-  <script src="/app/workspace-tools.js" defer></script>
-  <script src="/app/site-tools.js" defer></script>
+  <script src="/app/local-drafts.js" defer></script>
+  <script src="/app/editor.js?v=preview-storage" defer></script>
+  <script src="/app/element-quick-tools.js?v=1" defer></script>
+  <script src="/app/code-editor.js?v=editor-help1" defer></script>
+  <script src="/app/workspace-resize.js?v=pulse2" defer></script>
+  <script src="/app/images.js?v=element-tools" defer></script>
+  <script src="/app/version-tools.js?v=editor-help1" defer></script>
+  <script src="/app/workspace-tools.js?v=local-forms" defer></script>
+  <script src="/app/site-readiness.js" defer></script>
+  <script src="/app/site-tools.js?v=report-details" defer></script>
   <script src="/app/pages-panel.js" defer></script>
-  <script src="/app/block-library.js" defer></script>
-  <script src="/app/profile.js" defer></script>
+  <script src="/app/block-library.js?v=local-forms" defer></script>
+  <script src="/app/project-forms.js" defer></script>
+  <script src="/app/profile.js?v=pulse2" defer></script>
   <script src="/app/quick-insert.js" defer></script>
-  <link rel="stylesheet" href="/app/studio-home.css">
-  <script src="/app/templates.js" defer></script>
-  <script src="/app/commands.js" defer></script>
-  <script src="/app/app.js" defer></script>
+  <link rel="stylesheet" href="/app/studio-home.css?v=editor-help1">
+  <script src="/app/templates.js?v=pulse2" defer></script>
+  <script src="/app/commands.js?v=editor-help1" defer></script>
+  <link rel="stylesheet" href="/app/pulse.css?v=home-performance">
+  <link rel="stylesheet" href="/app/studio-focus.css?v=gigachat">
+  <script src="/app/pulse.js?v=light-scroll-wave" defer></script>
+  <script src="/app/element-ai.js?v=editor-help1" defer></script>
+  <script src="/app/project-memory.js" defer></script>
+  <script src="/app/discussion-images.js?v=gigachat" defer></script>
+  <script src="/app/app.js?v=local-forms" defer></script>
 </head>
 <body>
   <header class="topbar">
-    <a id="home-link" class="brand" href="/app/#home" aria-label="VaviCraft, главная"><svg class="brand-mark" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M5 10h7l7 17h-7z" fill="#ecfff5"/><path d="M17 20l5-10h8l-9 17h-7z" fill="#9cf2c3"/></svg>VaviCraft</a>
+    <a id="home-link" class="brand" href="/app/#home" aria-label="VaviCraft, главная"><svg class="brand-mark" viewBox="0 0 36 32" aria-hidden="true"><path fill="currentColor" d="M0 3h9l10 21-4 7h-2zM14 3h8l2 5-4 8zM27 3h9L22 31h-5l-1-2z"/></svg>VaviCraft</a>
+    <button type="button" class="icon-button" id="toggle-chat" hidden aria-label="Свернуть чат" title="Свернуть чат"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM9 4v16"/></svg></button>
     <span class="top-caption">Студия сайтов</span>
-    <button id="commands-open" class="button" aria-label="Поиск команд" aria-keyshortcuts="Control+k Meta+k" title="Поиск команд (Ctrl + K)"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg><span>Команды</span><kbd>Ctrl K</kbd></button>
-    <button class="button projects-toggle" id="projects-toggle" aria-expanded="false" aria-controls="project-drawer"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>Мои проекты</button>
-    <button class="button new-project primary-button" id="new-project"><span aria-hidden="true">＋</span> Новый проект</button>
+    <button id="commands-open" class="button" aria-label="Справка редактора" aria-keyshortcuts="Control+k Meta+k" title="Справка редактора (Ctrl + K)"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4.2 1.8c-1.1.9-1.7 1.2-1.7 2.7m0 2.5h.01"/></svg><span>Справка</span></button>
+    <button class="button projects-toggle" id="projects-toggle" title="Мои проекты" aria-label="Мои проекты" aria-expanded="false" aria-controls="project-drawer"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg><span class="home-projects">Мои проекты</span><span id="studio-name"></span><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
+    <button class="button new-project primary-button" id="new-project" title="Новый проект" aria-label="Новый проект"><span aria-hidden="true">＋</span> Новый проект</button>
     <button id="theme-toggle" class="icon-button theme-toggle" aria-label="Тёмная тема" aria-pressed="false" title="Включить тёмную тему"><svg class="ui-icon theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 13.1A8.7 8.7 0 0 1 10.9 3.5 8.8 8.8 0 1 0 20.5 13.1Z"/></svg><svg class="ui-icon theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button>
+    <div class="studio-nav"><div class="editor-modes preview-segment" role="group" aria-label="Режим работы">
+          <button id="mode-test" title="Проверить работу сайта" class="active" aria-pressed="true"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12-4 22 12 12 28 2 12M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/></svg>Просмотр</button>
+          <button id="code-project" class="code-toggle" aria-controls="code-dialog" aria-expanded="false" disabled><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-14-2 18"/></svg>Код</button>
+          <button id="mode-edit" title="Редактирование страницы" aria-pressed="false"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-6L17 2l5 5L10 19zM14 5l5 5M5 14l5 5"/></svg>Дизайн</button>
+        </div></div>
+    <div class="studio-actions">
+      <button id="deploy-site" class="button primary-button" hidden>Запустить сайт</button>
+      <div id="open-slot"><a id="open-site" class="button open-site disabled" aria-disabled="true" target="_blank" rel="noopener noreferrer">Открыть <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3M13 4h7v7m0-7-9 9"/></svg></a></div>
+      <details id="preview-more" class="action-menu"><summary class="button preview-icon-button preview-quiet" aria-label="Действия с сайтом" title="Действия с сайтом"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M5 12h.1m6.9 0h.1m6.9 0h.1"/></svg></summary><div class="action-menu-content studio-menu">
+          <div class="studio-site-info"><span id="address-status">Ожидание идеи</span><span id="address"></span></div>
+          <div id="mobile-open-slot"></div>
+          <button id="refresh" class="icon-button preview-quiet" aria-label="Обновить предпросмотр" title="Обновить предпросмотр" disabled><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v5h-5m5 0a8 8 0 1 0 0 5"/></svg>Обновить</button>
+          <button id="images-project" class="button preview-quiet" aria-label="Изображения" title="Изображения" disabled><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="1.5"/><path d="m4 17 5-4 3 2 4-5 5 6"/></svg><span class="preview-tool-label">Изображения</span></button>
+          <button type="button" id="files-tab" aria-pressed="false"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l5 5v13H6zM14 3v6h5M9 13h7M9 17h5"/></svg>Файлы сайта</button>
+          <button type="button" id="submissions-open" class="button" disabled><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v12H4zM4 12h5l1 2h4l1-2h5"/></svg>Тестовые заявки</button>
+          <button id="check-site" class="button" disabled><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 12l2 2 4-5M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0"/></svg>Проверить сайт</button><button id="download-site" class="button" hidden><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg><span id="download-label">Скачать ZIP</span></button><button id="stop-site" class="button" hidden><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg>Остановить</button><div id="studio-settings"></div></div></details>
+    </div>
+    <button class="button" id="signup">Регистрация</button>
     <div class="profile" id="profile">
       <button class="button account-button" id="account-button" type="button">
         <span class="profile-avatar" id="profile-avatar" aria-hidden="true" hidden></span><span id="account-label">Войти</span>
@@ -57,106 +86,185 @@
     </div>
   </header>
   <main id="workspace" class="workspace is-start">
-    <section class="chat-panel" aria-label="Переписка с VaviCraft">
-      <div class="panel-header"><div><span class="eyebrow" id="workspace-label">СОЗДАТЬ С ИИ</span><h1 id="project-heading" tabindex="-1">Какой сайт создаём?</h1></div><span class="assistant-avatar" aria-hidden="true">✦</span></div>
-      <div id="project-actions" class="project-actions" hidden><button id="design-project" class="button" hidden>Дизайн</button><button id="history-project" class="button">◷ Версии</button><button id="jump-preview" class="button" type="button">К сайту ↓</button><details id="project-more" class="action-menu"><summary class="button">Ещё <span aria-hidden="true">⌄</span></summary><div class="action-menu-content"><button id="rename-project" class="button">Переименовать</button><button id="site-palette" class="button" disabled>Палитра сайта</button><button id="usage-project" class="button">Расход токенов</button><button id="delete-project" class="button danger-link">Удалить проект</button></div></details></div>
+    <section id="chat-panel" class="chat-panel" aria-label="Переписка с VaviCraft">
+      <div id="pulse-wave" aria-hidden="true"></div>
+      <div class="panel-header"><div><span class="eyebrow" id="workspace-label">СОЗДАТЬ С ИИ</span><h1 id="project-heading" tabindex="-1">Что создадим сегодня?</h1></div><span class="assistant-avatar" aria-hidden="true">✦</span></div>
+      <div id="project-actions" class="project-actions" hidden><button id="design-project" class="button" hidden>Дизайн</button><span class="studio-assistant" id="assistant-title" tabindex="-1">✦ <strong>Ассистент</strong></span><button id="history-project" class="button" aria-label="История версий" title="История версий"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 3 8M3 5v6h6M12 7v5l3 2"/></svg></button><button id="jump-preview" class="button" type="button">К сайту ↓</button><details id="project-more" class="action-menu"><summary class="button" title="Настройки проекта" aria-label="Настройки проекта"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path stroke-width="3" stroke-linecap="round" d="M5 12h.2M12 12h.2M19 12h.2"/></svg></summary><div class="action-menu-content"><button id="project-memory-open" class="button" type="button">Память проекта</button><button id="rename-project" class="button">Переименовать</button><button id="project-styles-open" class="button" type="button" disabled>Общие стили</button><button id="site-palette" class="button" type="button" disabled>Палитра страниц</button><button id="usage-project" class="button">Расход токенов</button><button id="delete-project" class="button danger-link">Удалить проект</button></div></details></div>
       <div class="messages" id="messages" role="log" aria-live="polite" aria-relevant="additions">
         <article id="welcome-message" class="message assistant">
-          <div class="message-body"><p>Опишите идею в чате или выберите готовый шаблон. Текст, цвета и блоки можно изменить прямо на странице.</p></div>
+          <div class="message-body"><p>От идеи до сайта. Меняйте детали прямо на странице.</p></div>
           <button type="button" class="button" id="jump-templates">К шаблонам ↓</button>
         </article>
+      </div>
+      <div class="composer-area"><div id="generation-recovery" hidden>
+        <p id="generation-recovery-title" role="status"></p>
+        <p id="generation-recovery-message"></p>
+        <button id="recover-models" class="button" type="button">Обновить список моделей</button>
+        <button id="recover-prompt" class="button" type="button">Вернуть запрос в поле</button>
+      </div><form id="prompt-form">
+          <div id="chat-modes" role="group" aria-label="Режим запроса" hidden>
+            <button type="button" id="chat-create" aria-pressed="true">Создать</button>
+            <button type="button" id="chat-discuss" aria-pressed="false">Обсудить</button>
+          </div>
+          <div id="discussion-images" hidden>
+            <div class="discussion-image-tools">
+              <button id="discussion-image-add" class="button" type="button" disabled>Добавить изображение</button>
+              <button id="discussion-image-retry" class="button" type="button" hidden>Проверить ещё раз</button>
+              <input id="discussion-image-input" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" multiple hidden>
+            </div>
+            <p id="discussion-image-hint" class="model-note" role="status"></p>
+            <div id="discussion-image-list" role="group" aria-label="Прикреплённые изображения"></div>
+          </div>
+          <p id="discussion-status" class="model-note" role="status"></p><div id="ai-element-target" hidden>
+          <span id="ai-element-label"></span><button id="ai-element-clear" type="button" class="icon-button" aria-label="Убрать выбранный элемент">×</button>
+          <label id="ai-section-option" hidden><input type="checkbox" id="ai-section-scope">Править всю секцию</label>
+        </div><div id="prompt-images" aria-label="Изображения в запросе" role="group" hidden></div><label class="sr-only" for="prompt">Описание сайта</label><textarea id="prompt" placeholder="Опишите сайт, который хотите создать…" rows="2" maxlength="12000" required></textarea><div class="composer-footer"><button id="brief" type="button" class="icon-button" title="Добавить текст задания из TXT или Markdown" aria-label="Добавить текст задания из TXT или Markdown"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11 11 20a6 6 0 0 1-8-9l9-9a4 4 0 0 1 6 6l-9 9a2 2 0 0 1-3-3l8-8"/></svg></button><input id="brief-file" hidden type="file" accept=".txt,.md"><details id="model-menu" class="action-menu" hidden>
+          <summary title="Выбрать провайдера и модель"><svg class="ui-icon model-symbol" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="4"/><path d="M9 10h6m-6 4h4"/></svg><span id="model-label">Модель</span><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary>
+          <div class="studio-menu" id="model-options">
+            <div class="model-list-header">
+              <p class="model-heading" id="model-heading">Модели GigaChat</p>
+              <button id="reload-models" type="button" class="icon-button" aria-label="Обновить модели" title="Обновить модели" disabled><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 11a7 7 0 1 0-2 6m2-11v5h-5"/></svg></button>
+            </div>
+            <div id="model-list" role="group" aria-labelledby="model-heading"></div>
+            <p class="model-note" id="model-note" role="status"></p>
+          </div>
+        </details><button class="send-button" id="send" type="submit" aria-label="Отправить запрос" title="Отправить запрос" disabled><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button></div></form><p id="prompt-draft-status" class="model-note" role="status"></p></div>
         <div class="suggestions" id="suggestions">
           <span class="eyebrow">ПРИМЕРЫ ЗАПРОСОВ</span>
           <button data-prompt="Создай уютный сайт кофейни в тёплых бежевых тонах. Добавь меню, историю кофейни и контакты."><span><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h14v5a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6zM17 9h2a3 3 0 0 1 0 6h-2M6 3v2m4-2v2m4-2v2"/></svg></span><span>Сайт кофейни<small>Меню, история и адрес</small></span><span class="suggestion-arrow">↗</span></button>
           <button data-prompt="Создай минималистичное портфолио дизайнера с проектами, информацией обо мне и контактами. Светлый фон и крупная типографика."><span><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="15" rx="3"/><path d="M8 6V3h8v3M3 12h18m-9-2v5"/></svg></span><span>Личное портфолио<small>Галерея работ и контакты</small></span><span class="suggestion-arrow">↗</span></button>
-          <button data-prompt="Создай лендинг приложения для планирования задач с описанием функций, тарифами и кнопкой регистрации. Используй зелёные акценты."><span><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg></span><span>Лендинг продукта<small>Функции, тарифы и регистрация</small></span><span class="suggestion-arrow">↗</span></button>
+          <button data-prompt="Создай лендинг приложения для планирования задач с описанием функций, тарифами и кнопкой регистрации. Используй лавандовые акценты."><span><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg></span><span>Лендинг продукта<small>Функции, тарифы и регистрация</small></span><span class="suggestion-arrow">↗</span></button>
         </div>
-      </div>
-      <div class="composer-area"><div class="model-picker"><span class="provider-dot"></span><label for="provider-select" class="sr-only">Провайдер нейросети</label><select id="provider-select" aria-label="Провайдер нейросети" disabled><option value="ollama">Ollama</option><option value="gigachat">GigaChat</option></select><label for="model-select" class="sr-only">Модель нейросети</label><select id="model-select" disabled aria-label="Модель нейросети"><option>Войдите для выбора модели</option></select><button id="reload-models" class="icon-button" aria-label="Обновить модели" disabled>↻</button></div><p class="model-note" id="model-note">Проекты и переписка сохраняются в аккаунте.</p><p class="provider-note" id="provider-note" hidden>GigaChat — облачный API. Запрос и код предыдущей версии отправляются провайдеру. Расходуются токены вашего аккаунта GigaChat.</p><form id="prompt-form"><label class="sr-only" for="prompt">Описание сайта</label><textarea id="prompt" placeholder="Например, сайт студии йоги в спокойных тонах…" rows="3" maxlength="12000" required></textarea><div class="composer-footer"><span>Shift + Enter — новая строка</span><button class="send-button" id="send" type="submit" aria-label="Создать сайт" disabled>↑</button></div></form><p id="last-usage" class="model-note" hidden></p></div>
     </section>
     <section class="preview-panel" aria-label="Предпросмотр сайта">
       <section class="start-gallery" id="start-gallery" aria-labelledby="gallery-title" tabindex="-1">
+        <section id="recent" aria-labelledby="recent-title" hidden>
+          <div class="gallery-heading"><h2 id="recent-title">Недавние проекты</h2><button class="button" id="recent-all">Все проекты →</button></div>
+          <div id="recent-list"></div>
+        </section>
         <div class="gallery-heading">
-          <div><h2 id="gallery-title">Начните с шаблона</h2>
-          <p>Посмотрите сайт целиком и создайте свою копию без ИИ.</p></div>
-          <button class="button" id="gallery-import"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 13v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/></svg>Импорт ZIP</button>
+          <div><h2 id="gallery-title">Шаблоны сайтов</h2>
+          <p>Откройте пример и создайте свою копию без ИИ.</p></div>
+          <div class="gallery-actions"><button class="button" id="gallery-import" title="Импорт ZIP" aria-label="Импорт ZIP"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 13v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/></svg>Импорт ZIP</button><button type="button" class="icon-button" id="gallery-prev" aria-label="Предыдущий шаблон" title="Предыдущий шаблон"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button><button type="button" class="icon-button" id="gallery-next" aria-label="Следующий шаблон" title="Следующий шаблон"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div>
         </div>
         <p id="gallery-status" role="status">Загружаем шаблоны…</p>
         <button class="button" id="gallery-retry" hidden>Повторить</button>
         <div class="template-grid" id="template-grid"></div>
       </section>
-      <div class="preview-toolbar">
-        <div class="preview-tabs preview-segment" role="group" aria-label="Сайт или файлы">
-          <button id="site-tab" class="active" aria-pressed="true"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18"/></svg>Сайт</button>
-          <button id="files-tab" aria-pressed="false"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>Файлы</button>
-        </div>
-        <div class="device-switch preview-segment" role="group" aria-label="Размер предпросмотра">
-          <button id="desktop" class="active" aria-label="Компьютер" title="По ширине окна (Alt + 1)" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 21h8M12 16v5"/></svg></button>
-          <button id="tablet" aria-label="Планшет" title="Планшет · 768 px (Alt + 2)" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M10 18h4"/></svg></button>
-          <button id="mobile" aria-label="Телефон" title="Телефон · 390 px (Alt + 3)" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></button>
-        </div>
-        <div class="preview-actions" role="group" aria-label="Инструменты сайта">
-          <button id="code-project" class="button preview-quiet code-toggle" aria-controls="code-dialog" aria-expanded="false" disabled><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-14-2 18"/></svg>Код</button>
-          <button id="images-project" class="button preview-quiet" aria-label="Изображения" title="Изображения" disabled><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="1.5"/><path d="m4 17 5-4 3 2 4-5 5 6"/></svg><span class="preview-tool-label">Изображения</span></button>
-          <button id="deploy-site" class="button primary-button" hidden>Запустить сайт</button>
-          <button id="refresh" class="icon-button preview-quiet" aria-label="Обновить предпросмотр" title="Обновить предпросмотр" disabled><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v5h-5m5 0a8 8 0 1 0 0 5"/></svg></button>
-          <a id="open-site" class="button open-site disabled" aria-disabled="true" target="_blank" rel="noopener noreferrer">Открыть <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3M13 4h7v7m0-7-9 9"/></svg></a>
-          <details id="preview-more" class="action-menu"><summary class="button preview-icon-button preview-quiet" aria-label="Действия с сайтом" title="Действия с сайтом"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M5 12h.1m6.9 0h.1m6.9 0h.1"/></svg></summary><div class="action-menu-content"><button id="check-site" class="button" disabled>Проверить сайт</button><button id="download-site" class="button" hidden>Скачать ZIP ↓</button><button id="stop-site" class="button" hidden>Остановить</button></div></details>
-        </div>
-      </div>
-      <div id="page-toolbar" class="page-toolbar" hidden>
-        <div class="page-controls">
-          <div class="page-navigation" role="group" aria-label="Переключение страниц">
+      <div class="preview-toolbar studio-tools">
+        <button id="site-tab" type="button" class="button" aria-pressed="true" hidden>← К сайту</button>
+        <div id="page-toolbar" hidden>
+          <details id="page-more" class="action-menu">
+            <summary id="page-more-trigger" title="Страницы и настройки"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l5 5v13H6zM14 3v6h5M9 13h7M9 17h5"/></svg><span id="page-name">Страницы</span><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary>
+            <div class="action-menu-content studio-menu">
+              <div class="page-navigation" role="group" aria-label="Переключение страниц">
             <button id="page-prev" class="button preview-icon-button preview-quiet" aria-label="Предыдущая страница" title="Предыдущая страница"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
             <label for="page-select" class="sr-only">Страница сайта</label>
             <select id="page-select" aria-label="Страница сайта"></select>
             <button id="page-next" class="button preview-icon-button preview-quiet" aria-label="Следующая страница" title="Следующая страница"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
           </div>
-          <details id="page-more" class="action-menu page-settings-menu">
-            <summary id="page-more-trigger" class="button preview-quiet" title="Настройки страницы"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/><path d="M8 4v6m8-1v6m-5-1v6"/></svg>Страница</summary>
-            <div class="action-menu-content">
               <button id="manage-pages" class="button" type="button" disabled>Все страницы</button>
               <button id="page-design" class="button" type="button">Дизайн страницы</button>
               <button id="page-properties" class="button" type="button" disabled>Параметры страницы</button>
             </div>
           </details>
+          <details id="device-menu" class="action-menu">
+            <summary title="Размер предпросмотра" aria-label="Размер предпросмотра"><span id="device-icon"></span><span id="device-label">Авто</span><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary>
+            <div class="action-menu-content studio-menu">
+              <div class="device-switch preview-segment" role="group" aria-label="Размер предпросмотра">
+          <button id="desktop" class="active" aria-label="Компьютер" title="По ширине окна (Alt + 1)" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 21h8M12 16v5"/></svg></button>
+          <button id="tablet" aria-label="Планшет" title="Планшет · 768 px (Alt + 2)" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M10 18h4"/></svg></button>
+          <button id="mobile" aria-label="Телефон" title="Телефон · 390 px (Alt + 3)" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></button>
         </div>
-        <div class="page-workflow">
-          <div class="editor-modes preview-segment" role="group" aria-label="Режим сайта"><button id="mode-test" class="active" aria-pressed="true">Тест</button><button id="mode-edit" aria-pressed="false">Редактирование</button></div>
-          <div class="page-tools" role="group" aria-label="Инструменты редактирования">
-            <button id="block-library-open" class="button preview-quiet" aria-label="Библиотека блоков" title="Библиотека блоков" disabled><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg><span class="preview-tool-label">Библиотека</span></button>
-            <button id="element-tree" class="button preview-quiet" type="button" aria-label="Дерево элементов" title="Дерево элементов" aria-expanded="false" aria-controls="outline-panel" disabled><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v12h4M6 9h4m3 0h6m-6 8h6"/><circle cx="6" cy="5" r="1.5"/></svg><span class="preview-tool-label">Дерево</span></button>
-          </div>
-          <div class="page-history" role="group" aria-label="История правок">
+              <button type="button" class="button" id="canvas-width" title="Настроить ширину предпросмотра" aria-label="Настроить ширину предпросмотра">Авто</button>
+            </div>
+          </details>
+          <div class="studio-edit">
+            <div class="page-history" role="group" aria-label="История правок">
             <button id="undo-visual" class="button preview-icon-button preview-quiet" aria-label="Отменить правку" title="Отменить правку" disabled><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5-5 5 5 5m-5-5h11a5 5 0 0 1 0 10h-4"/></svg></button>
-            <button id="redo-visual" class="button preview-icon-button preview-quiet" type="button" aria-label="Повторить правку" title="Повторить правку" disabled><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 5 5-5 5m5-5H9a5 5 0 0 0 0 10h4"/></svg></button>
+            <button id="redo-visual" class="button preview-icon-button preview-quiet" type="button" aria-label="Повторить правку" title="Повторить правку" disabled><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 5 5-5 5m5-5H9a5 5 0 0 0 0 10h4"/></svg></button></div>
+            <button id="element-tree" class="button preview-quiet" type="button" aria-label="Дерево элементов" title="Дерево элементов" aria-expanded="false" aria-controls="outline-panel" disabled><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v12h4M6 9h4m3 0h6m-6 8h6"/><circle cx="6" cy="5" r="1.5"/></svg><span class="preview-tool-label">Дерево</span></button>
+            <details id="group-position" class="action-menu" hidden>
+              <summary>Позиция</summary>
+              <div class="action-menu-content studio-menu">
+                <button class="button" type="button" data-position="left">По левому краю</button>
+                <button class="button" type="button" data-position="center">По центру горизонтали</button>
+                <button class="button" type="button" data-position="right">По правому краю</button>
+                <button class="button" type="button" data-position="top">По верхнему краю</button>
+                <button class="button" type="button" data-position="middle">По центру вертикали</button>
+                <button class="button" type="button" data-position="bottom">По нижнему краю</button>
+                <button class="button" type="button" data-position="distribute-x">Распределить по горизонтали</button>
+                <button class="button" type="button" data-position="distribute-y">Распределить по вертикали</button>
+              </div>
+            </details>
+            <details id="quick-insert-bar" class="action-menu" hidden>
+              <summary aria-label="Добавить на страницу" title="Добавить на страницу"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg><span>Добавить</span></summary>
+              <div class="action-menu-content studio-menu">
+                <button id="add-text" class="button" type="button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14m-7 0v12m-3 0h6"/></svg>Текст</button>
+              <button id="add-image" class="button" type="button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="1.5"/><path d="m4 17 5-4 3 2 4-5 5 6"/></svg>Картинка</button>
+              <button id="add-block" class="button" type="button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18m-9 0v10"/></svg>Блок</button>
+              <button id="block-library-open" class="button preview-quiet" aria-label="Библиотека блоков" title="Библиотека блоков" disabled><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg><span class="preview-tool-label">Библиотека</span></button>
+                <p id="edit-hint"></p>
+              </div>
+            </details>
           </div>
         </div>
-        <span id="editor-status" class="editor-status" role="status"></span>
+        <button type="button" class="icon-button" id="focus-site" aria-label="Развернуть предпросмотр" title="Развернуть предпросмотр"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></svg></button>
       </div>
-      <div id="quick-insert-bar" class="quick-insert-bar" role="group" aria-label="Добавить на страницу" hidden>
-        <span>Добавить</span>
-        <button id="add-text" class="button" type="button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14m-7 0v12m-3 0h6"/></svg>Текст</button>
-        <button id="add-image" class="button" type="button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="1.5"/><path d="m4 17 5-4 3 2 4-5 5 6"/></svg>Картинка</button>
-        <button id="add-block" class="button" type="button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18m-9 0v10"/></svg>Блок</button>
-      </div>
-      <div id="visual-draft-bar" class="visual-draft-bar" hidden>
-        <span id="visual-draft-count" role="status"></span>
-        <button id="apply-visual-drafts" class="button primary-button" type="button">Сохранить правки</button>
-        <button id="discard-visual-drafts" class="button" type="button">Отбросить</button>
-        <span id="visual-draft-error" role="alert"></span>
-      </div>
+      <span id="editor-status" class="editor-status" role="status"></span>
       <aside id="outline-panel" class="outline-panel" aria-labelledby="outline-title" hidden>
         <div class="drawer-header"><strong id="outline-title">Элементы страницы</strong><button id="outline-close" class="icon-button" type="button" aria-label="Закрыть дерево элементов">×</button></div>
         <input id="outline-filter" type="search" placeholder="Тег, ID или текст" aria-label="Поиск элемента">
+        <div class="outline-selection-tools">
+          <button id="outline-multiple" class="button" type="button" aria-pressed="false">Выбрать несколько</button>
+          <span id="outline-selection" role="status"></span>
+        </div>
         <p id="outline-status" role="status"></p><ol id="outline-list" aria-label="Элементы в порядке страницы"></ol>
       </aside>
       <section id="generation-progress" class="generation-progress" aria-label="Прогресс генерации" aria-live="polite" hidden><div class="progress-heading"><strong id="progress-label">В очереди</strong><span id="progress-time"></span></div><ol id="progress-steps"><li data-stage="queued">Очередь</li><li data-stage="validating">Проверка</li><li data-stage="generating">Генерация кода</li><li data-stage="saving">Сохранение</li><li data-stage="deploying">Запуск сайта</li></ol></section>
       <div id="version-preview-note" class="version-preview-note" hidden><span id="version-preview-label"></span><button id="return-current" class="button">К текущей версии</button><button id="restore-preview" class="button">Сделать текущей</button></div>
-      <div class="address-bar"><svg class="ui-icon address-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m10 14 4-4m-6 6-1 1a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m5 0 1-1a3.5 3.5 0 0 1 5 5l-4 4a3.5 3.5 0 0 1-5 0" transform="translate(0 -1)"/></svg><span id="address">Здесь появится ваш сайт</span><button type="button" class="button" id="canvas-width" title="Настроить ширину предпросмотра" aria-label="Настроить ширину предпросмотра">Авто</button><span class="address-status" id="address-status">Ожидание идеи</span></div>
-      <div class="preview-canvas" id="preview-canvas"><div class="empty-preview" id="empty-preview"><div class="illustration" aria-hidden="true"><div class="floating-spark">✦</div><div class="mini-browser"><div class="mini-browser-top"><i></i><i></i><i></i><span></span></div><div class="mini-browser-body"><div class="mini-nav"></div><div class="mini-heading"></div><div class="mini-line"></div><div class="mini-line short"></div><div class="mini-button"></div><div class="mini-cards"><i></i><i></i><i></i></div></div></div><div class="floating-code">&lt;/&gt;</div></div><span class="eyebrow">ОТ ИДЕИ ДО ПЕРВОГО ЭКРАНА</span><h2 id="empty-preview-heading">Ваш сайт начинается<br>с одного сообщения</h2><p id="empty-preview-description">Опишите, что вы задумали, в чате слева.<br>Мы превратим вашу идею в работающий сайт.</p><div class="empty-steps"><span><b>1</b> Опишите идею</span><i>→</i><span><b>2</b> Получите сайт</span></div></div><iframe id="site-frame" title="Сгенерированный сайт" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer" hidden></iframe><div class="loading-preview" id="loading-preview" hidden><span class="spinner"></span><h2 id="loading-label" role="status">Открываем сайт…</h2></div></div>
+      <div id="element-quick-tools" class="element-quick-tools" role="group" aria-label="Быстрые настройки элемента" hidden>
+        <div id="quick-text-tools" class="element-quick-row" hidden>
+          <button type="button" class="button" data-toggle="element-weight" value="bold" aria-label="Жирный" title="Жирный" aria-pressed="false"><strong>Ж</strong></button>
+          <button type="button" class="button" data-toggle="element-italic" value="italic" aria-label="Курсив" title="Курсив" aria-pressed="false"><i>К</i></button>
+          <label>Размер, px <input type="number" min="8" max="200" step="1" data-field="element-size"></label>
+          <label>Цвет <input type="color" data-field="element-color"></label>
+          <button type="button" class="button" id="quick-link" aria-expanded="false" aria-controls="quick-link-row">Ссылка</button>
+        </div>
+        <div id="quick-photo-tools" class="element-quick-row" hidden>
+          <button type="button" class="button" id="quick-replace">Заменить</button>
+          <label>Кадр <select id="quick-crop" data-field="element-crop"></select></label>
+          <label>Ширина, % <input type="number" min="0" max="100" step="0.1" data-field="element-width"></label>
+          <label>Скругление, px <input type="number" min="0" max="200" step="1" data-field="element-radius"></label>
+        </div>
+        <label id="quick-link-row" class="element-quick-row" hidden>Адрес перехода
+          <input id="quick-link-value" type="text" data-field="element-link" maxlength="2000" autocomplete="off">
+        </label>
+      </div>
+      <div class="preview-canvas" id="preview-canvas"><div class="empty-preview" id="empty-preview"><div class="illustration" aria-hidden="true"><div class="floating-spark">✦</div><div class="mini-browser"><div class="mini-browser-top"><i></i><i></i><i></i><span></span></div><div class="mini-browser-body"><div class="mini-nav"></div><div class="mini-heading"></div><div class="mini-line"></div><div class="mini-line short"></div><div class="mini-button"></div><div class="mini-cards"><i></i><i></i><i></i></div></div></div><div class="floating-code">&lt;/&gt;</div></div><span class="eyebrow">ОТ ИДЕИ ДО ПЕРВОГО ЭКРАНА</span><h2 id="empty-preview-heading">Ваш сайт начинается<br>с одного сообщения</h2><p id="empty-preview-description">Опишите, что вы задумали, в чате слева.<br>Мы превратим вашу идею в работающий сайт.</p><div id="preview-recovery" class="dialog-actions" hidden>
+        <button id="retry-deploy" class="button primary-button" type="button">Запустить сайт</button>
+        <button id="recover-zip" class="button" type="button">Скачать ZIP</button>
+      </div><div class="empty-steps"><span><b>1</b> Опишите идею</span><i>→</i><span><b>2</b> Получите сайт</span></div></div><iframe id="site-frame" title="Сгенерированный сайт" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer" hidden></iframe>
+        <div id="visual-recovery" class="visual-draft-bar" hidden>
+          <span>На этой странице есть черновик</span>
+          <button id="recover-visual" class="button" type="button">Открыть черновик</button>
+        </div>
+        <div id="visual-draft-bar" class="visual-draft-bar" hidden>
+          <div class="visual-draft-summary">
+            <span id="visual-draft-count" role="status"></span>
+            <span id="visual-autosave-status" class="model-note" role="status"></span>
+          </div>
+          <div class="visual-draft-actions">
+            <button id="discard-visual-drafts" class="button" type="button">Отбросить</button>
+            <button id="apply-visual-drafts" class="button primary-button" type="button" title="Сохранить правки (Ctrl + S)">Сохранить правки</button>
+          </div>
+          <span id="visual-draft-error" role="alert"></span>
+        </div>
+        <div class="loading-preview" id="loading-preview" hidden><span class="spinner"></span><h2 id="loading-label" role="status">Открываем сайт…</h2></div>
+      </div>
       <section id="files-panel" class="files-panel" aria-label="Файлы сайта" hidden><aside id="file-list" class="file-list" aria-label="Список файлов"></aside><div class="file-view"><div class="file-view-header"><strong id="file-name">Выберите файл</strong><span id="file-size"></span></div><pre><code id="file-content">Здесь появится код сохранённой версии сайта.</code></pre></div></section>
-      <aside id="element-panel" class="element-panel" aria-labelledby="element-title" hidden><div class="drawer-header"><strong id="element-title">Выбранный элемент</strong><button id="close-element" class="icon-button" aria-label="Закрыть настройки элемента">×</button></div><button id="element-move" class="button" type="button" hidden>Переместить</button><button id="element-image" class="button" type="button" hidden>Заменить изображение</button><button id="element-component-source" class="button" type="button" hidden>Открыть источник компонента</button><form id="element-form"><label for="element-text">Текст</label><textarea id="element-text" maxlength="4000" rows="3"></textarea><p id="element-text-hint" class="model-note" hidden>Выберите текст внутри элемента, чтобы сохранить вложенные иконки и разметку.</p><div id="element-text-targets" class="element-text-targets" aria-label="Текст внутри выбранного элемента"></div><div class="element-color-row"><label for="element-color">Цвет текста<input type="color" id="element-color"></label><label for="element-background">Фон<input type="color" id="element-background"></label></div><label for="element-font">Шрифт<select id="element-font"><option value="">Не менять</option><option value="system">Системный</option><option value="arial">Arial</option><option value="georgia">Georgia</option><option value="mono">Моноширинный</option></select></label><div class="element-number-row"><label for="element-radius">Скругление, px<input id="element-radius" type="number" min="0" max="200" step="1"></label><label for="element-size">Размер текста, px<input id="element-size" type="number" min="8" max="200" step="1"></label></div><details class="element-section" open><summary>Оформление текста</summary>
+      <aside id="element-panel" class="element-panel" aria-labelledby="element-title" hidden><div class="drawer-header"><strong id="element-title">Выбранный элемент</strong><button class="button" id="reference" type="button" title="Вставить описание элемента в запрос">В чат</button><button id="close-element" class="icon-button" aria-label="Закрыть настройки элемента">×</button></div><button id="element-move" class="button" type="button" hidden>Переместить</button><button id="element-image" class="button" type="button" hidden>Заменить изображение</button><button id="element-component-source" class="button" type="button" hidden>Открыть источник компонента</button><form id="element-form"><details id="element-style-sources" class="element-section" hidden><summary>Общие и локальные стили</summary><ul id="element-style-source-list" aria-label="Источники стилей элемента"></ul></details>
+<label for="element-text">Текст</label><textarea id="element-text" maxlength="4000" rows="2"></textarea><p id="element-text-hint" class="model-note" hidden>Выберите текст внутри элемента, чтобы сохранить вложенные иконки и разметку.</p><div id="element-text-targets" class="element-text-targets" aria-label="Текст внутри выбранного элемента"></div><div class="element-color-row"><label for="element-color">Цвет текста<input type="color" id="element-color"></label><label for="element-background">Фон<input type="color" id="element-background"></label></div><label for="element-font">Шрифт<select id="element-font"><option value="">Не менять</option><option value="system">Системный</option><option value="arial">Arial</option><option value="georgia">Georgia</option><option value="mono">Моноширинный</option></select></label><div class="element-number-row"><label for="element-radius">Скругление, px<input id="element-radius" type="number" min="0" max="200" step="1"></label><label for="element-size">Размер текста, px<input id="element-size" type="number" min="8" max="200" step="1"></label></div><details class="element-section"><summary>Оформление текста</summary>
 <div class="element-number-row"><label for="element-weight">Начертание<select id="element-weight"><option value="normal">Обычный</option><option value="bold">Жирный</option></select></label><label for="element-italic">Курсив<select id="element-italic"><option value="normal">Нет</option><option value="italic">Да</option></select></label></div>
 <label for="element-underline">Подчёркивание<select id="element-underline"><option value="none">Нет</option><option value="underline">Да</option></select></label>
 <div class="element-number-row"><label for="element-align">Выравнивание<select id="element-align"><option value="left">Слева</option><option value="center">По центру</option><option value="right">Справа</option><option value="justify">По ширине</option></select></label><label for="element-line-height">Интервал строк<input id="element-line-height" type="number" min="0.5" max="4" step="0.01" placeholder="Авто"></label></div>
@@ -165,7 +273,8 @@
 <label for="element-link-page">Страница сайта<select id="element-link-page"><option value="">Выберите страницу…</option></select></label><label for="element-link">Адрес перехода<input id="element-link" type="text" maxlength="2000" placeholder="pages/about.html или https://…" autocomplete="off"></label><p class="model-note">Можно указать страницу, #якорь, http(s), mailto или tel. Очистите адрес, чтобы вернуть исходное действие кнопки.</p>
 </details>
 <details class="element-section"><summary>Размеры и отступы</summary>
-  <div class="element-number-row"><label for="element-width">Ширина, %<input id="element-width" type="number" min="0" max="100" placeholder="0 — авто"></label><label for="element-height">Мин. высота, px<input id="element-height" type="number" min="0" max="1600"></label></div>
+  <p class="model-note">Тяните правый край рамки для изменения ширины, нижний — для минимальной высоты. Содержимое может увеличить высоту блока.</p>
+  <div class="element-number-row"><label for="element-width">Ширина, %<input id="element-width" type="number" min="0" max="100" step="0.1" placeholder="0 — авто"></label><label for="element-height">Мин. высота, px<input id="element-height" type="number" min="0" max="1600"></label></div>
 <div class="element-number-row"><label for="element-padding-x">Отступы слева/справа, px<input id="element-padding-x" type="number" min="0" max="200" step="1"></label><label for="element-padding-y">Отступы сверху/снизу, px<input id="element-padding-y" type="number" min="0" max="200" step="1"></label></div>
   <div class="element-number-row"><label for="element-margin-x">Поля слева/справа, px<input id="element-margin-x" type="number" min="0" max="300"></label><label for="element-margin-y">Поля сверху/снизу, px<input id="element-margin-y" type="number" min="0" max="300"></label></div>
   <div id="element-layout-fields" hidden>
@@ -173,13 +282,14 @@
     <label for="element-gap">Промежуток в ряду, колонке или сетке, px<input id="element-gap" type="number" min="0" max="200"></label>
   </div>
 </details>
-<details id="element-offset-settings" class="element-section" open hidden>
+<details id="element-offset-settings" class="element-section" hidden>
   <summary>Точный сдвиг</summary>
   <div class="element-number-row">
     <label for="element-offset-x">По горизонтали, px<input id="element-offset-x" type="number" min="-300" max="300" step="1"></label>
     <label for="element-offset-y">По вертикали, px<input id="element-offset-y" type="number" min="-300" max="300" step="1"></label>
   </div>
-  <p class="model-note">Плюс — вправо и вниз. Минус — влево и вверх.</p>
+  <p class="model-note">Плюс — вправо и вниз. Минус — влево и вверх. Для сдвига на 1 пиксель нажмите на элемент и используйте стрелки, с Shift — на 10.</p>
+  <p class="model-note">При перетаскивании с Shift удерживайте Alt для свободного сдвига или Ctrl для привязки к сетке 8 px. Esc отменяет перетаскивание.</p>
 </details>
 <details class="element-section"><summary>Рамка, тень и прозрачность</summary>
 <div class="element-number-row"><label for="element-border-width">Толщина рамки, px<input id="element-border-width" type="number" min="0" max="30" step="1"></label><label for="element-border-style">Рамка<select id="element-border-style"><option value="none">Нет</option><option value="solid">Сплошная</option><option value="dashed">Штриховая</option><option value="dotted">Точечная</option><option value="double">Двойная</option></select></label></div>
@@ -188,17 +298,53 @@
 </details>
 <details id="element-photo-settings" class="element-section" hidden open><summary>Изображение</summary>
   <label for="element-alt">Описание (alt)<input id="element-alt" maxlength="500" placeholder="Пусто для декоративного изображения"></label>
+  <label for="element-crop">Пропорции кадра<select id="element-crop"><option value="auto">Исходные</option><option value="1 / 1">1:1</option><option value="4 / 3">4:3</option><option value="16 / 9">16:9</option></select></label>
   <label for="element-fit">Заполнение рамки<select id="element-fit"><option value="fill">Растянуть</option><option value="contain">Вписать целиком</option><option value="cover">Заполнить с обрезкой</option><option value="none">Исходный размер</option><option value="scale-down">Только уменьшить</option></select></label>
 </details>
-<fieldset id="element-advanced" class="element-advanced"><details class="element-section"><summary>Мобильный вид · до 600 px</summary><label for="mobile-size">Размер текста, px<input id="mobile-size" type="number" min="8" max="200" placeholder="Не менять"></label><div class="element-number-row"><label for="mobile-x">Отступы слева/справа<input id="mobile-x" type="number" min="0" max="200" placeholder="Не менять"></label><label for="mobile-y">Отступы сверху/снизу<input id="mobile-y" type="number" min="0" max="200" placeholder="Не менять"></label></div><label class="variant-checkbox"><input id="mobile-hidden" type="checkbox">Скрывать на мобильном</label><p class="model-note">Пустые поля возвращают исходное оформление. Скрытый элемент можно снова выбрать в режиме компьютера.</p></details><details id="element-states" class="element-section"><summary>Наведение и фокус кнопки</summary><h4>При наведении</h4><div class="variant-color"><label class="variant-checkbox"><input id="hover-background-on" type="checkbox">Фон</label><input id="hover-background" type="color" aria-label="Фон: При наведении"></div><div class="variant-color"><label class="variant-checkbox"><input id="hover-color-on" type="checkbox">Текст</label><input id="hover-color" type="color" aria-label="Текст: При наведении"></div><div class="variant-color"><label class="variant-checkbox"><input id="hover-border_color-on" type="checkbox">Рамка</label><input id="hover-border_color" type="color" aria-label="Рамка: При наведении"></div><h4>При фокусе с клавиатуры</h4><div class="variant-color"><label class="variant-checkbox"><input id="focus-background-on" type="checkbox">Фон</label><input id="focus-background" type="color" aria-label="Фон: При фокусе с клавиатуры"></div><div class="variant-color"><label class="variant-checkbox"><input id="focus-color-on" type="checkbox">Текст</label><input id="focus-color" type="color" aria-label="Текст: При фокусе с клавиатуры"></div><div class="variant-color"><label class="variant-checkbox"><input id="focus-border_color-on" type="checkbox">Рамка</label><input id="focus-border_color" type="color" aria-label="Рамка: При фокусе с клавиатуры"></div><p class="model-note">Снимите отметку, чтобы вернуть исходный цвет состояния. Визуально проверяйте в режиме «Тест».</p></details></fieldset><p id="advanced-status" class="model-note"></p>
-<details id="element-structure" class="element-section"><summary>Добавить и переместить</summary><button id="element-library-open" class="button" type="button">Библиотека блоков</button><div class="structure-actions"><button id="element-duplicate" class="button" type="button">Дублировать</button><button id="element-up" class="button" type="button">↑ Выше</button><button id="element-down" class="button" type="button">↓ Ниже</button><button id="element-delete" class="button danger-link" type="button">Удалить</button></div><label for="insert-kind">Добавить после выбранного<select id="insert-kind"><option value="text">Текст</option><option value="button">Кнопка</option><option value="image">Изображение</option><option value="section">Раздел</option><optgroup label="Готовые блоки"><option value="header">Шапка</option><option value="cards">Карточки</option><option value="gallery">Галерея</option><option value="pricing">Тарифы</option><option value="contacts">Контакты</option><option value="footer">Подвал</option></optgroup></select></label><select id="insert-image" aria-label="Картинка для вставки" hidden><option value="">Выберите изображение…</option></select><button id="element-insert" class="button" type="button">Добавить элемент</button><p class="model-note">Кнопки «Выше» и «Ниже» меняют порядок соседних элементов.</p></details><p class="model-note">Сохраняются только изменённые поля выбранного элемента. Без AI и расхода токенов.</p><p id="element-error" class="auth-error" role="alert" hidden></p><button id="save-element" class="button primary-button" type="submit" disabled>Сохранить элемент</button></form></aside>
+<fieldset id="element-advanced" class="element-advanced"><details id="element-responsive" class="element-section"><summary>Адаптивная вёрстка</summary>
+  <label>Устройство<select id="responsive-device"><option value="desktop">Компьютер · от 1024 px</option><option value="tablet">Планшет · 601–1023 px</option><option value="mobile">Телефон · до 600 px</option></select></label>
+  <button id="responsive-preview" class="button" type="button">Показать в предпросмотре</button>
+  <div role="status" class="model-note responsive-status">
+    <p id="responsive-measurement"></p>
+    <p id="responsive-overflow"></p>
+  </div>
+  <div data-responsive-device="desktop">
+    <label>Размер текста, px<input id="desktop-size" data-responsive-key="font_size" type="number" min="8" max="200" placeholder="Из стилей"></label>
+    <div class="element-number-row">
+      <label>Отступы слева/справа, px<input id="desktop-x" data-responsive-key="padding_x" type="number" min="0" max="200" placeholder="Из стилей"></label>
+      <label>Отступы сверху/снизу, px<input id="desktop-y" data-responsive-key="padding_y" type="number" min="0" max="200" placeholder="Из стилей"></label>
+    </div>
+    <label data-responsive-columns hidden>Число колонок<input id="desktop-columns" data-responsive-key="columns" type="number" min="1" max="12" placeholder="Из стилей"></label>
+    <label data-responsive-navigation hidden>Раскладка навигации<select id="desktop-navigation" data-responsive-key="navigation"><option value="">Из стилей</option><option value="row">В ряд с переносом</option><option value="column">В столбец</option></select></label>
+  </div>
+  <div data-responsive-device="tablet" hidden>
+    <label>Размер текста, px<input id="tablet-size" data-responsive-key="font_size" type="number" min="8" max="200" placeholder="Из стилей"></label>
+    <div class="element-number-row">
+      <label>Отступы слева/справа, px<input id="tablet-x" data-responsive-key="padding_x" type="number" min="0" max="200" placeholder="Из стилей"></label>
+      <label>Отступы сверху/снизу, px<input id="tablet-y" data-responsive-key="padding_y" type="number" min="0" max="200" placeholder="Из стилей"></label>
+    </div>
+    <label data-responsive-columns hidden>Число колонок<input id="tablet-columns" data-responsive-key="columns" type="number" min="1" max="12" placeholder="Из стилей"></label>
+    <label data-responsive-navigation hidden>Раскладка навигации<select id="tablet-navigation" data-responsive-key="navigation"><option value="">Из стилей</option><option value="row">В ряд с переносом</option><option value="column">В столбец</option></select></label>
+  </div>
+  <div data-responsive-device="mobile" hidden>
+    <label>Размер текста, px<input id="mobile-size" data-responsive-key="font_size" type="number" min="8" max="200" placeholder="Из стилей"></label>
+    <div class="element-number-row">
+      <label>Отступы слева/справа, px<input id="mobile-x" data-responsive-key="padding_x" type="number" min="0" max="200" placeholder="Из стилей"></label>
+      <label>Отступы сверху/снизу, px<input id="mobile-y" data-responsive-key="padding_y" type="number" min="0" max="200" placeholder="Из стилей"></label>
+    </div>
+    <label data-responsive-columns hidden>Число колонок<input id="mobile-columns" data-responsive-key="columns" type="number" min="1" max="12" placeholder="Из стилей"></label>
+    <label data-responsive-navigation hidden>Раскладка навигации<select id="mobile-navigation" data-responsive-key="navigation"><option value="">Из стилей</option><option value="row">В ряд с переносом</option><option value="column">В столбец</option></select></label>
+    <label class="variant-checkbox"><input id="mobile-hidden" data-responsive-key="hidden" type="checkbox">Скрывать на телефоне</label>
+  </div>
+  <p class="model-note">Очистите поле, чтобы вернуть оформление из стилей страницы.</p>
+</details><details id="element-states" class="element-section"><summary>Наведение и фокус кнопки</summary><h4>При наведении</h4><div class="variant-color"><label class="variant-checkbox"><input id="hover-background-on" type="checkbox">Фон</label><input id="hover-background" type="color" aria-label="Фон: При наведении"></div><div class="variant-color"><label class="variant-checkbox"><input id="hover-color-on" type="checkbox">Текст</label><input id="hover-color" type="color" aria-label="Текст: При наведении"></div><div class="variant-color"><label class="variant-checkbox"><input id="hover-border_color-on" type="checkbox">Рамка</label><input id="hover-border_color" type="color" aria-label="Рамка: При наведении"></div><h4>При фокусе с клавиатуры</h4><div class="variant-color"><label class="variant-checkbox"><input id="focus-background-on" type="checkbox">Фон</label><input id="focus-background" type="color" aria-label="Фон: При фокусе с клавиатуры"></div><div class="variant-color"><label class="variant-checkbox"><input id="focus-color-on" type="checkbox">Текст</label><input id="focus-color" type="color" aria-label="Текст: При фокусе с клавиатуры"></div><div class="variant-color"><label class="variant-checkbox"><input id="focus-border_color-on" type="checkbox">Рамка</label><input id="focus-border_color" type="color" aria-label="Рамка: При фокусе с клавиатуры"></div><p class="model-note">Снимите отметку, чтобы вернуть исходный цвет состояния. Визуально проверяйте в режиме «Тест».</p></details></fieldset><p id="advanced-status" class="model-note"></p>
+<details id="element-structure" class="element-section"><summary>Добавить и переместить</summary><button id="element-library-open" class="button" type="button">Библиотека блоков</button><div class="structure-actions"><button id="element-duplicate" class="button" type="button">Дублировать</button><button id="element-up" class="button" type="button">↑ Выше</button><button id="element-down" class="button" type="button">↓ Ниже</button><button id="element-delete" class="button danger-link" type="button">Удалить</button></div><label for="insert-kind">Добавить после выбранного<select id="insert-kind"><option value="text">Текст</option><option value="button">Кнопка</option><option value="image">Изображение</option><option value="section">Раздел</option><optgroup label="Готовые блоки"><option value="header">Шапка</option><option value="cards">Карточки</option><option value="gallery">Галерея</option><option value="pricing">Тарифы</option><option value="contacts">Контакты</option><option value="footer">Подвал</option></optgroup></select></label><select id="insert-image" aria-label="Картинка для вставки" hidden><option value="">Выберите изображение…</option></select><button id="element-insert" class="button" type="button">Добавить элемент</button><p class="model-note">Кнопки «Выше» и «Ниже» меняют порядок соседних элементов.</p></details><p class="model-note">Сохраняются только изменённые поля выбранного элемента. Без AI и расхода токенов.</p><p id="element-error" class="auth-error" role="alert" hidden></p><div class="element-save-row"><button id="save-element" class="button primary-button" type="submit" disabled>Сохранить элемент</button></div></form></aside>
       <footer class="preview-footer"><button id="jump-chat" type="button">К чату ↑</button><span id="preview-status"><span class="live-dot"></span> Пространство для вашей следующей идеи</span><span>Сделано с VaviCraft ✦</span></footer>
     </section>
     <aside id="code-dialog" class="code-panel" aria-labelledby="code-title" hidden>
-      <div class="code-panel-header"><div><span class="eyebrow">ИСХОДНИКИ</span><h2 id="code-title">Редактор кода</h2></div><div class="code-panel-actions"><button id="code-reload" class="icon-button" aria-label="Загрузить актуальную версию кода">↻</button><button id="code-close" class="icon-button" aria-label="Закрыть редактор кода">×</button></div></div>
-      <div class="code-create"><label for="code-new-name">Новый файл (HTML, CSS, JS)</label><div><input id="code-new-name" placeholder="pages/about.html" maxlength="200" autocomplete="off"><button id="code-create" class="button" type="button">Создать</button></div></div>
+      <div class="code-panel-header"><div><span class="eyebrow">ИСХОДНИКИ</span><h2 id="code-title">Код проекта</h2></div><div class="code-panel-actions"><details id="new-file-menu" class="action-menu"><summary title="Создать файл" aria-label="Создать файл"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg><span>Файл</span></summary><div class="code-create studio-menu"><label for="code-new-name">Новый файл (HTML, CSS, JS)</label><div><input id="code-new-name" placeholder="pages/about.html" maxlength="200" autocomplete="off"><button id="code-create" class="button" type="button">Создать</button></div></div></details><button type="button" class="icon-button" id="split-code" aria-label="Показать рядом с сайтом" title="Показать рядом с сайтом"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM12 4v16"/></svg></button><button id="code-reload" class="icon-button" aria-label="Загрузить актуальную версию кода">↻</button><button id="code-close" class="icon-button" aria-label="Закрыть редактор кода">×</button></div></div>
       <div id="code-local-note" class="code-local-note" hidden><p id="code-local-status" role="status"></p><div><button id="code-local-restore" class="button" type="button">Восстановить черновик</button><button id="code-local-discard" class="button" type="button">Удалить черновик</button></div></div>
-      <form id="code-form"><div class="code-toolbar"><label for="code-file">Файл проекта</label><select id="code-file"></select><strong id="code-file-name"></strong><button id="code-wrap" class="button code-wrap" type="button" aria-pressed="true">Перенос строк</button></div><label class="sr-only" for="code-content">Исходный код выбранного файла</label><div class="code-surface"><pre id="code-lines" aria-hidden="true">1</pre><div id="code-measure" aria-hidden="true"></div><textarea id="code-content" class="code-content" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="soft"></textarea></div><div class="code-meta"><span id="code-line-count">Строк: 1</span><span>UTF-8 · Tab: 2</span><span id="code-autosave-status" role="status"></span></div><div class="code-bottom"><span id="code-status" role="status"></span><button id="code-save" class="button primary-button" type="submit" disabled>Сохранить</button></div><p class="code-note">Новая версия без AI. Предыдущая остаётся в истории.</p><p id="code-error" class="auth-error" role="alert" hidden></p></form>
+      <div class="code-workbench"><aside id="source-list" aria-label="Исходные файлы"></aside><form id="code-form"><div id="source-tabs" aria-label="Открытые файлы"></div><div class="code-toolbar"><label for="code-file">Файл проекта</label><select id="code-file"></select><strong id="code-file-name"></strong><button id="code-wrap" class="button code-wrap" type="button" aria-pressed="true">Перенос строк</button></div><label class="sr-only" for="code-content">Исходный код выбранного файла</label><div class="code-surface"><pre id="code-lines" aria-hidden="true">1</pre><div id="code-measure" aria-hidden="true"></div><pre id="source-colors" aria-hidden="true"></pre><textarea id="code-content" class="code-content" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="soft"></textarea></div><div class="code-meta"><span id="code-line-count">Строк: 1</span><span>UTF-8 · Tab: 2</span><span id="code-autosave-status" role="status"></span></div><div class="code-bottom"><span id="code-status" role="status"></span><button id="code-save" class="button primary-button" type="submit" disabled>Сохранить</button></div><p class="code-note">Изменения сохранятся отдельной версией.</p><p id="code-error" class="auth-error" role="alert" hidden></p></form></div>
       <div id="code-discard-note" class="code-discard-note" role="alert" hidden><p>Есть несохранённые правки. Продолжить и отменить их?</p><div class="dialog-actions"><button id="code-keep" class="button">Остаться</button><button id="code-discard" class="button danger-button">Отменить правки</button></div></div>
     </aside>
   </main>
@@ -217,19 +363,39 @@
     <form id="design-form">
       <fieldset class="design-field"><legend>Фон страницы и разделов</legend><label class="design-checkbox"><input type="checkbox" id="design-background-enabled"> Задать цвет фона</label><div class="design-colors"><input type="color" id="design-background" value="#e2f3ea" aria-label="Цвет фона"><button type="button" class="design-swatch" id="design-mint" style="--swatch:#e2f3ea">Мятный</button><button type="button" class="design-swatch" id="design-cream" style="--swatch:#faf3e5">Кремовый</button><button type="button" class="design-swatch" id="design-white" style="--swatch:#ffffff">Белый</button></div></fieldset>
       <label class="design-field" for="design-font">Шрифт<select id="design-font"><option value="">Исходный</option><option value="system">Системный</option><option value="arial">Arial · без засечек</option><option value="georgia">Georgia · с засечками</option><option value="mono">Моноширинный</option></select></label>
-      <p class="model-note">Скругления, текст и цвета отдельных кнопок меняются через ⚙ в режиме «Редактирование».</p>
+      <p class="model-note">Скругления, текст и цвета отдельных кнопок меняются через ⚙ в режиме «Дизайн».</p>
       <p class="model-note">Цвет заменяет фон и градиенты основных разделов. Цвет текста не меняется — подберите читаемое сочетание.</p><p id="design-error" class="auth-error" role="alert" hidden></p>
       <div class="dialog-actions"><button type="button" id="reset-design" class="button">Сбросить настройки</button><button type="submit" id="save-design" class="button primary-button">Применить</button></div>
     </form>
   </dialog>
   <dialog id="rename-dialog" class="project-dialog" aria-labelledby="rename-title"><h2 id="rename-title">Название проекта</h2><p>Задайте имя, по которому легко найти сайт.</p><form id="rename-form"><label for="project-name">Название</label><input id="project-name" required maxlength="100" autocomplete="off"><p id="rename-error" class="auth-error" role="alert" hidden></p><div class="dialog-actions"><button type="button" id="cancel-rename" class="button">Отмена</button><button id="save-name" type="submit" class="button primary-button">Сохранить</button></div></form></dialog>
   <dialog id="delete-dialog" class="project-dialog" aria-labelledby="delete-title"><h2 id="delete-title">Удалить проект?</h2><p>Будут удалены проект <strong id="delete-project-name"></strong>, вся переписка, версии, файлы и связанные Docker-контейнеры. Отменить удаление нельзя.</p><p id="delete-error" class="auth-error" role="alert" hidden></p><div class="dialog-actions"><button id="cancel-delete" class="button">Отмена</button><button id="confirm-delete" class="button danger-button">Удалить проект</button></div></dialog>
-  <dialog id="versions-dialog" class="project-dialog versions-dialog" aria-labelledby="versions-title"><div class="drawer-header"><div><span class="eyebrow">БЕЗ ПОВТОРНОЙ ГЕНЕРАЦИИ</span><h2 id="versions-title">История версий</h2></div><button id="close-versions" class="icon-button" aria-label="Закрыть историю версий">×</button></div><p>Посмотрите старый вариант или сделайте его текущим. Переписка и остальные версии сохранятся.</p><section id="compare-panel" class="compare-panel" aria-labelledby="compare-title" hidden><div class="drawer-header"><h3 id="compare-title">Сравнение версий</h3><button id="compare-close" class="icon-button" aria-label="Закрыть сравнение">×</button></div><div id="compare-files" class="compare-files"></div><strong id="compare-file-name">Исходники</strong><p class="model-note">− строка в старой версии · + строка в текущей</p><pre id="compare-content"></pre>
+  <dialog id="versions-dialog" class="project-dialog versions-dialog" aria-labelledby="versions-title"><div class="drawer-header"><div><span class="eyebrow">БЕЗ ПОВТОРНОЙ ГЕНЕРАЦИИ</span><h2 id="versions-title">История версий</h2></div><button id="close-versions" class="icon-button" aria-label="Закрыть историю версий">×</button></div><p>Посмотрите старый вариант или сделайте его текущим. Переписка и остальные версии сохранятся.</p><section id="compare-panel" class="compare-panel" aria-labelledby="compare-title" hidden><div class="drawer-header"><h3 id="compare-title">Сравнение версий</h3><button id="compare-close" class="icon-button" aria-label="Закрыть сравнение">×</button></div><details id="visual-compare" hidden>
+      <summary>Сравнить внешний вид</summary>
+      <label for="compare-page">Страница</label>
+      <select id="compare-page"></select>
+      <p class="model-note">Статический вид сохранённых страниц.</p>
+      <div class="version-snapshots">
+        <section><h4>Выбранная версия</h4><p id="snapshot-before-status" role="status"></p><iframe id="snapshot-before" title="Выбранная версия" sandbox="" referrerpolicy="no-referrer" hidden></iframe></section>
+        <section><h4>Текущая версия</h4><p id="snapshot-after-status" role="status"></p><iframe id="snapshot-after" title="Текущая версия" sandbox="" referrerpolicy="no-referrer" hidden></iframe></section>
+      </div>
+    </details><div id="compare-files" class="compare-files"></div><strong id="compare-file-name">Исходники</strong><p class="model-note">− строка в старой версии · + строка в текущей</p><pre id="compare-content"></pre>
       <button id="compare-restore-file" class="button" type="button" hidden>Восстановить файл</button>
       <div id="compare-restore-confirmation" hidden><p>Заменить или вернуть в проект файл <strong id="compare-restore-path"></strong> из выбранной версии?</p><div class="page-dialog-buttons"><button id="compare-restore-cancel" class="button" type="button">Отмена</button><button id="compare-restore-confirm" class="button primary-button" type="button">Восстановить</button></div></div><p id="compare-restore-status" role="status"></p><h4>Изображения</h4><pre id="compare-images"></pre></section><label for="version-name-filter">Поиск по имени версии<input id="version-name-filter" type="search" placeholder="Например, Перед редизайном"></label><p id="version-filter-status" role="status"></p><div id="versions-list" class="versions-list"></div></dialog>
+  <dialog id="delete-version-dialog" class="project-dialog" aria-labelledby="delete-version-title">
+    <h2 id="delete-version-title">Удалить версию?</h2>
+    <p id="delete-version-name"></p>
+    <p>Удаление необратимо.</p>
+    <p id="delete-version-error" role="alert"></p>
+    <div class="dialog-actions">
+      <button id="cancel-version-delete" class="button" type="button" autofocus>Отмена</button>
+      <button id="confirm-version-delete" class="button danger-button" type="button">Удалить версию</button>
+    </div>
+  </dialog>
   <dialog id="usage-dialog" class="project-dialog usage-dialog" aria-labelledby="usage-title"><div class="drawer-header"><h2 id="usage-title">Токены проекта</h2><button id="close-usage" class="icon-button" aria-label="Закрыть статистику токенов">×</button></div><p>Счётчики из ответов провайдера. Это не баланс аккаунта и не стоимость в рублях.</p><div id="usage-summary" class="usage-summary"></div><div id="usage-models"></div><p id="usage-disclaimer" class="model-note"></p><div id="usage-requests" class="usage-requests"></div></dialog>
   <dialog id="template-dialog" aria-labelledby="template-title" class="project-dialog">
     <header>
+      <button type="button" class="icon-button" id="template-prev" aria-label="Предыдущий шаблон" title="Предыдущий шаблон"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button><button type="button" class="icon-button" id="template-next" aria-label="Следующий шаблон" title="Следующий шаблон"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
       <h2 id="template-title">Шаблон</h2>
       <button id="template-phone" class="button" aria-pressed="false">Телефон</button>
       <button id="template-close" class="icon-button" aria-label="Закрыть шаблон">×</button>
@@ -242,14 +408,25 @@
       <p role="status" id="template-status"></p>
     </form>
   </dialog>
-  <dialog id="commands-dialog" aria-label="Поиск команд" class="project-dialog">
-    <div class="command-head"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg>
-      <input type="text" id="command-search" placeholder="Найти действие…" role="combobox" aria-label="Найти действие" aria-controls="command-list" aria-expanded="true" autocomplete="off" autofocus>
-      <button class="icon-button" id="commands-close" aria-label="Закрыть поиск">×</button>
+  <dialog id="commands-dialog" aria-labelledby="editor-help-title" class="project-dialog">
+    <header class="help-header"><h2 id="editor-help-title">Справка редактора</h2><button class="icon-button" id="commands-close" aria-label="Закрыть справку" autofocus>×</button></header>
+    <div class="help-topics">
+      <details open><summary>Как изменить кнопку или текст?</summary>
+        <p>Откройте «Дизайн». Нажмите на элемент, чтобы выбрать его. Двойной щелчок по тексту открывает ввод. Двойной щелчок по свободной части кнопки или нажатие шестерёнки открывает параметры.</p>
+        <p>В параметрах можно изменить цвет, отступы, ссылку и скругление. Тяните за край рамки, чтобы изменить ширину, или за угол, чтобы изменить ширину и минимальную высоту.</p>
+      </details>
+      <details><summary>Как передвинуть элемент?</summary>
+        <p>Зажмите кнопку мыши и потяните кнопку сайта. Другие элементы можно двигать с <kbd>Shift</kbd>. Удерживайте <kbd>Alt</kbd> для свободного сдвига или <kbd>Ctrl</kbd> для шага по сетке.</p>
+        <p>Стрелки сдвигают выбранный элемент на 1 px, стрелки с <kbd>Shift</kbd> — на 10 px. Чтобы перенести элемент в другой HTML-контейнер, откройте его параметры и выберите «Переместить».</p>
+        <p>Для выделения нескольких элементов нажимайте на них с <kbd>Ctrl</kbd> или включите «Выбрать несколько» в дереве элементов.</p>
+      </details>
+      <details><summary>Как проверить мобильную вёрстку?</summary>
+        <p>Нажмите <kbd>Alt + 1</kbd> для ширины окна, <kbd>Alt + 2</kbd> для планшета или <kbd>Alt + 3</kbd> для телефона. Укажите свою ширину через меню размеров. В режиме «Просмотр» можно проверить, как работают кнопки и ссылки.</p>
+      </details>
+      <details><summary>Как сохранить результат?</summary>
+        <p>Нажмите <kbd>Ctrl + S</kbd> или «Сохранить правки» внизу предпросмотра. До сохранения <kbd>Ctrl + Z</kbd> отменяет правку, а <kbd>Ctrl + Shift + Z</kbd> повторяет. После сохранения начинается новый черновик. Открыть, сравнить или удалить прежнюю версию можно в истории проекта.</p>
+      </details>
     </div>
-    <div id="command-list" role="listbox" aria-label="Доступные команды"></div>
-    <p id="commands-empty" role="status" hidden>Нет подходящих команд</p>
-    <footer><span>↑ ↓ Выбор</span><span>Enter Выполнить</span><span>Esc Закрыть</span></footer>
   </dialog>
   <dialog id="width-dialog" class="project-dialog" aria-labelledby="width-title">
     <h2 id="width-title">Ширина предпросмотра</h2>
@@ -272,29 +449,63 @@
       </div>
     </form>
   </dialog>
-
   <dialog id="element-delete-dialog" class="project-dialog" aria-labelledby="element-delete-title">
     <h2 id="element-delete-title">Удалить элемент?</h2><p id="element-delete-label"></p>
-    <p>Вложенные элементы тоже будут удалены. Правку можно отменить.</p>
+    <p>Элемент и его содержимое будут удалены в новой версии.</p>
     <div class="dialog-actions"><button id="element-delete-cancel" class="button">Отмена</button><button id="element-delete-confirm" class="button danger-button">Удалить элемент</button></div>
   </dialog>
   <dialog id="site-check-dialog" class="project-dialog site-tools-dialog" aria-labelledby="site-check-title">
-    <h2 id="site-check-title">Проверка сайта</h2>
-    <p>Проверяем локальные ссылки, ресурсы, повторяющиеся ID и доступность в сохранённой версии.</p>
+    <h2 id="site-check-title">Готовность к публикации</h2>
+    <h3>Ссылки, ресурсы, доступность и SEO</h3>
     <p id="site-check-status" role="status"></p><ul id="site-check-list" class="site-check-list"></ul>
-    <div class="dialog-actions"><button id="site-check-cancel" class="button">Закрыть</button><button id="site-check-download" class="button primary-button">Скачать ZIP</button></div>
+    <h3>Мобильное переполнение · 390 px</h3>
+    <p id="site-check-mobile-status" role="status"></p>
+    <ul id="site-check-mobile-list" class="site-check-list"></ul>
+    <h3>JavaScript в режиме «Просмотр»</h3>
+    <p id="site-check-js-status" role="status"></p>
+    <button id="site-check-next-page" type="button" class="button" hidden>Открыть следующую страницу</button>
+    <ul id="site-check-js-list" class="site-check-list"></ul>
+    <div class="dialog-actions"><button id="site-check-undo" type="button" class="button" hidden>Отменить последнее исправление</button><button id="site-check-cancel" class="button">Закрыть</button><button id="site-check-download" class="button primary-button">Скачать ZIP</button></div>
+  </dialog>
+  <dialog id="submissions-dialog" class="project-dialog site-tools-dialog" aria-labelledby="submissions-title">
+    <h2 id="submissions-title">Тестовые заявки</h2>
+    <p id="submissions-status" role="status"></p>
+    <ul id="submissions-list" class="site-check-list"></ul>
+    <div class="dialog-actions">
+      <button id="submissions-close" type="button" class="button">Закрыть</button>
+      <button id="submissions-download" type="button" class="button primary-button" disabled>Скачать CSV</button>
+    </div>
   </dialog>
   <dialog id="palette-dialog" class="project-dialog site-tools-dialog" aria-labelledby="palette-title">
-    <h2 id="palette-title">Палитра сайта</h2><p>Выберите страницы и задайте общие цвета и шрифт. Параметры без отметок вернут исходное оформление.</p>
+    <h2 id="palette-title">Палитра страниц</h2><p id="palette-description">Выберите страницы и задайте их цвета и шрифт.</p>
     <p id="palette-status" role="status"></p>
     <form id="palette-form" class="site-tools-form" hidden>
-      <fieldset><legend>Страницы</legend><div id="palette-pages" class="palette-pages"></div></fieldset>
+      <fieldset id="palette-page-fields"><legend>Страницы</legend><div id="palette-pages" class="palette-pages"></div></fieldset>
       <fieldset><legend>Цвета</legend>
         <div class="palette-color"><label><input type="checkbox" id="palette-background-enabled"> Фон</label><input type="color" id="palette-background" aria-label="Цвет фона"></div>
         <div class="palette-color"><label><input type="checkbox" id="palette-text-enabled"> Текст</label><input type="color" id="palette-text" aria-label="Цвет текста"></div>
         <div class="palette-color"><label><input type="checkbox" id="palette-accent-enabled"> Кнопки и ссылки</label><input type="color" id="palette-accent" aria-label="Цвет кнопок и ссылок"></div>
       </fieldset>
       <label for="palette-font">Шрифт<select id="palette-font"><option value="">Исходный</option><option value="system">Системный</option><option value="arial">Arial</option><option value="georgia">Georgia</option><option value="mono">Моноширинный</option></select></label>
+      <fieldset id="project-style-fields" hidden disabled>
+        <legend>Типографика и оформление</legend>
+        <label>Шрифт заголовков<select data-project-style="heading_font"><option value="">Как у основного текста</option><option value="system">Системный</option><option value="arial">Arial</option><option value="georgia">Georgia</option><option value="mono">Моноширинный</option></select></label>
+        <div class="project-style-grid project-heading-sizes" role="group" aria-label="Размеры заголовков в пикселях">
+          <label>H1, px<input type="number" min="8" max="200" data-heading-size="h1"></label>
+          <label>H2, px<input type="number" min="8" max="200" data-heading-size="h2"></label>
+          <label>H3, px<input type="number" min="8" max="200" data-heading-size="h3"></label>
+          <label>H4, px<input type="number" min="8" max="200" data-heading-size="h4"></label>
+          <label>H5, px<input type="number" min="8" max="200" data-heading-size="h5"></label>
+          <label>H6, px<input type="number" min="8" max="200" data-heading-size="h6"></label>
+        </div>
+        <div class="project-style-grid">
+          <label>Отступ секций, px<input type="number" min="0" max="200" data-project-style="section_padding"></label>
+          <label>Зазор в сетках, px<input type="number" min="0" max="200" data-project-style="gap"></label>
+          <label>Скругление, px<input type="number" min="0" max="200" data-project-style="radius"></label>
+          <label>Тени<select data-project-style="shadow"><option value="">Исходные</option><option value="none">Без тени</option><option value="soft">Мягкие</option><option value="strong">Выраженные</option></select></label>
+        </div>
+        <label>Стиль кнопок<select data-project-style="button_style"><option value="">По палитре сайта</option><option value="filled">С заливкой</option><option value="outline">С контуром</option></select></label>
+      </fieldset>
       <div class="dialog-actions"><button id="palette-save" class="button primary-button" type="submit">Применить палитру</button></div>
     </form>
     <button id="palette-cancel" class="icon-button site-dialog-close" type="button" aria-label="Закрыть палитру">×</button>
@@ -386,12 +597,13 @@
   <dialog id="help-dialog" class="project-dialog studio-dialog" aria-labelledby="help-title">
     <div class="drawer-header"><h2 id="help-title">Помощь по VaviCraft</h2><button id="help-close" class="icon-button" type="button" aria-label="Закрыть помощь">×</button></div>
     <dl class="studio-help">
-      <dt>Где найти шаблоны?</dt><dd>Откройте «Новый проект», выберите шаблон и назовите свою копию. Создание из шаблона не расходует токены.</dd>
-      <dt>Как быстро перейти к инструменту?</dt><dd>Ctrl + K или ⌘ + K открывает поиск команд. В предпросмотре Alt + 1, 2 или 3 переключают экран. Нажмите на ширину в пикселях, чтобы задать свою.</dd>
+      <dt>Где найти шаблоны?</dt><dd>Нажмите логотип VaviCraft, выберите шаблон и назовите свою копию. Создание из шаблона не расходует токены.</dd>
+      <dt>Как быстро перейти к инструменту?</dt><dd>Ctrl + K или ⌘ + K открывает поиск команд. В предпросмотре Alt + 1, 2 или 3 переключают экран. Чтобы задать свою ширину, откройте меню размера экрана и нажмите «Ширина».</dd>
       <dt>Создать сайт</dt><dd>Откройте «Новый проект», выберите модель и опишите сайт в чате. Готовые проекты доступны в «Моих проектах».</dd>
-      <dt>Добавить текст или фото</dt><dd>Включите «Редактирование» и нажмите «Текст», «Картинка» или «Блок». Для изменения существующего элемента выберите его на странице и нажмите ⚙.</dd>
+      <dt>Добавить текст или фото</dt><dd>В режиме «Дизайн» откройте «+ Добавить» и выберите «Текст», «Картинка» или «Блок». Для изменения существующего элемента выберите его на странице и нажмите ⚙.</dd>
+      <dt>Открыть настройки сайта</dt><dd>Нажмите «…» рядом с профилем. Там же находятся файлы, проверка сайта и скачивание ZIP.</dd>
       <dt>Отменить изменение</dt><dd>Используйте «Отменить правку» над предпросмотром или откройте «Версии», чтобы вернуться к более раннему состоянию.</dd>
-      <dt>Токены</dt><dd>Ручные правки бесплатны. При генерации VaviCraft учитывает расход, который сообщают Ollama и GigaChat. История запросов находится в меню проекта «Расход токенов».</dd>
+      <dt>Токены</dt><dd>Ручные правки бесплатны. При генерации VaviCraft учитывает расход, который сообщает GigaChat. История запросов находится в меню проекта «Расход токенов».</dd>
     </dl>
   </dialog>
   <dialog id="insert-dialog" class="project-dialog studio-dialog" aria-labelledby="quick-insert-title">
@@ -414,6 +626,41 @@
       <p id="quick-insert-status" role="status" hidden></p>
       <div class="dialog-actions"><button id="quick-insert-save" class="button primary-button" type="submit">Вставить</button></div>
     </form>
+  </dialog>
+  <dialog id="project-memory-dialog" class="project-dialog" aria-labelledby="project-memory-title">
+    <div class="drawer-header">
+      <h2 id="project-memory-title">Память проекта</h2>
+      <button id="project-memory-close" class="icon-button" type="button" aria-label="Закрыть память проекта">×</button>
+    </div>
+    <p>Эти указания учитываются при генерации и правках через ИИ. С GigaChat заполненные поля отправляются провайдеру вместе с запросом.</p>
+    <form id="project-memory-form">
+      <fieldset id="project-memory-fields" disabled>
+        <label>Цель проекта<textarea name="goal" rows="2" maxlength="800" placeholder="Например, собирать заявки на дизайн интерьера"></textarea></label>
+        <label>Аудитория<input name="audience" maxlength="500" placeholder="Для кого этот проект"></label>
+        <label>Стиль<input name="style" maxlength="500" placeholder="Как должен выглядеть интерфейс"></label>
+        <div class="project-memory-row">
+          <label>Палитра<input name="palette" maxlength="300" placeholder="Фон #F4F4F8, акцент #5548CC"></label>
+          <label>Типографика<input name="typography" maxlength="300" placeholder="Например, системный шрифт"></label>
+        </div>
+        <label>Ограничения<textarea name="constraints" rows="2" maxlength="1200" placeholder="Что важно сохранить, например логотип и контакты"></textarea></label>
+      </fieldset>
+      <p id="project-memory-status" role="status"></p>
+      <div class="dialog-actions">
+        <button id="project-memory-reload" class="button" type="button" hidden>Загрузить сохранённое</button>
+        <button id="project-memory-save" class="button primary-button" type="submit" disabled>Сохранить</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="ai-element-review" class="project-dialog" aria-labelledby="ai-element-title">
+    <div class="drawer-header"><h2 id="ai-element-title">Предложение для элемента</h2><button id="ai-element-close" class="icon-button" type="button" aria-label="Закрыть предложение">×</button></div>
+    <p id="ai-element-review-note"></p>
+    <ul id="ai-element-changes" aria-label="Предложенные изменения"></ul>
+    <iframe id="ai-element-preview" title="Страница с предложенной правкой" sandbox="" referrerpolicy="no-referrer"></iframe>
+    <p id="ai-element-error" role="alert"></p>
+    <div class="dialog-actions">
+      <button id="ai-element-reject" class="button" type="button">Отклонить</button>
+      <button id="ai-element-apply" class="button primary-button" type="button">Применить</button>
+    </div>
   </dialog>
   <div id="toast" class="toast" role="status" hidden></div>
 </body>

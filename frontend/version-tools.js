@@ -1,26 +1,42 @@
 const versionTools={
   request:0,
   restoreTarget:null,
+  comparison:null,
+  snapshotRequest:null,
   labelTarget:null,
   el:id=>document.getElementById(id),
   sync(){
-    const locked = busy || projectIsLocked() || !!previewVersion;
-    this.el('undo-visual').disabled = locked || !currentProject?.version?.undo_version_id;
-    this.el('redo-visual').disabled = locked || !currentProject?.version?.redo_version_id;
+    const locked=busy||projectIsLocked()||!!previewVersion||visualEditor.mode!=='edit';
+    this.el('undo-visual').disabled=locked||!visualEditor.undoEdits.length;
+    this.el('redo-visual').disabled=locked||!visualEditor.redoEdits.length;
   },
-  async undo(){return this.step('undo');},
-  async step(direction){
-    const version = currentProject?.version;
-    if(busy||projectIsLocked()||previewVersion||!version?.[direction+'_version_id'])return;
-    if(codeEditor.changed().length||visualEditor.hasDrafts()){notify('Сначала сохраните или отмените текущие правки.');return;}
-    const id=currentProject.id,redo=direction==='redo';
-    setBusy(true,redo?'Повторяем визуальную правку…':'Отменяем визуальную правку…');
-    try {
-      renderProject(await api(`/api/projects/${id}/${direction}-visual`,{method:'POST',body:JSON.stringify({base_version_id:version.id})}));
-      notify(redo?'Визуальная правка повторена.':'Визуальная правка отменена.');
+  openDelete(version){
+    if(busy||projectIsLocked()||!currentProject||version.is_active)return;
+    this.deleteTarget={projectId:currentProject.id,version};
+    this.el('delete-version-name').textContent='Версия '+version.number+(version.label?' · '+version.label:'');
+    this.el('delete-version-error').textContent='';
+    this.el('delete-version-dialog').showModal();
+  },
+  async deleteVersion(){
+    const target=this.deleteTarget;
+    if(busy||!target||currentProject?.id!==target.projectId)return;
+    const dialog=this.el('delete-version-dialog'), confirm=this.el('confirm-version-delete');
+    setBusy(true,'Удаляем версию…',false);
+    confirm.disabled=true;
+    let deleted=false;
+    try{
+      const project=await api('/api/projects/'+target.projectId+'/versions/'+target.version.id,{method:'DELETE'});
+      if(previewVersion?.id===target.version.id)renderProject(project);
+      dialog.close();
+      this.clear();
+      deleted=true;
+    } catch(error) {
+      this.el('delete-version-error').textContent=error.message;
+    } finally {
+      confirm.disabled=false;
+      setBusy(false);
     }
-    catch(error){notify(error.message);await refreshCurrentAfterError(id);}
-    finally{setBusy(false);await loadProjects();}
+    if(deleted)await loadVersionHistory();
   },
   async compare(version){
     if(busy||!currentProject?.version)return;
@@ -31,6 +47,14 @@ const versionTools={
     try{
       const data=await api(`/api/projects/${projectId}/compare?from_version=${version.id}&to_version=${toVersion}`);
       if(request!==this.request||currentProject?.id!==projectId||currentProject?.version?.id!==toVersion)return;
+      const visual=this.el('visual-compare');
+      if(visual && data.pages?.length){
+        this.comparison={projectId,before:version.id,after:toVersion};
+        const pages=this.el('compare-page');
+        pages.replaceChildren(...data.pages.map(page=>new Option(page,page)));
+        pages.value=data.pages.includes(visualEditor.page)?visualEditor.page:data.pages[0];
+        visual.hidden=false;
+      }
       this.el('compare-content').textContent=data.files.length?'Выберите файл для просмотра изменений.':'Исходники совпадают.';
       const kinds={added:'Добавлен',deleted:'Удалён',modified:'Изменён'};
       for(const file of data.files){
@@ -50,7 +74,47 @@ const versionTools={
       if(data.files.length)this.el('compare-files').children[0].click();
     }catch(error){if(request===this.request)this.el('compare-content').textContent=error.message;}
   },
+  clearSnapshots(){
+    this.snapshotRequest?.abort();
+    this.snapshotRequest=null;
+    for(const side of ['before','after']){
+      const frame=this.el('snapshot-'+side);
+      frame.hidden=true;
+      frame.removeAttribute('srcdoc');
+      this.el('snapshot-'+side+'-status').textContent='';
+    }
+  },
+  async showSnapshots(){
+    const comparison=this.comparison;
+    if(!comparison||!this.el('visual-compare').open)return;
+    this.clearSnapshots();
+    const controller=new AbortController();
+    this.snapshotRequest=controller;
+    const page=encodeURIComponent(this.el('compare-page').value);
+    const load=async side=>{
+      const frame=this.el('snapshot-'+side),status=this.el('snapshot-'+side+'-status');
+      status.textContent='Загружаем страницу…';
+      try{
+        const data=await api('/api/projects/'+comparison.projectId+'/versions/'+comparison[side]+'/snapshot?page='+page,
+          {signal:controller.signal});
+        if(controller.signal.aborted)return;
+        frame.srcdoc=data.html;
+        frame.hidden=false;
+        status.textContent=data.limited?'Часть ресурсов недоступна в статическом виде.':'';
+      }catch(error){
+        if(!controller.signal.aborted)status.textContent=error.status===404?'Страницы нет в этой версии.':error.message;
+      }
+    };
+    await Promise.all(['before','after'].map(load));
+  },
   clear(){
+    const visual=this.el('visual-compare');
+    if(visual){
+      this.comparison=null;
+      visual.open=false;
+      visual.hidden=true;
+      this.clearSnapshots();
+    }
     this.request++;
     this.restoreTarget=null;
     this.el('compare-panel').hidden=true;
@@ -75,7 +139,7 @@ const versionTools={
       })});
       this.el('versions-dialog').close();
       renderProject(project);
-      notify('Файл восстановлен. Действие можно отменить.');
+      notify('Файл восстановлен.');
     }catch(error){this.el('compare-restore-status').textContent=error.message;}
     finally{setBusy(false);}
   },
@@ -115,8 +179,31 @@ const versionTools={
     finally{setBusy(false);}
   },
   init(){
-    this.el('undo-visual').addEventListener('click',()=>this.undo());
-    this.el('redo-visual').addEventListener('click',()=>this.step('redo'));
+    document.addEventListener('keydown',event=>{
+      if(event.defaultPrevented||event.isComposing||event.repeat||event.altKey||
+        !(event.ctrlKey||event.metaKey)||!currentProject||document.querySelector('dialog[open]'))return;
+      if(event.code==='KeyS'&&!event.shiftKey){
+        event.preventDefault();
+        if(codeEditor.changed().length&&(event.target.closest?.('#code-form')||!visualEditor.hasDrafts()))codeEditor.save(event);
+        else visualEditor.save();
+      }else if(event.code==='KeyZ'&&
+        !event.target.closest?.('textarea,input:not([type]),input[type=text],input[type=search],input[type=url],[contenteditable]:not([contenteditable=false])')){
+        event.preventDefault();
+        visualEditor.stepDraft(event.shiftKey);
+      }
+    });
+    this.el('undo-visual').addEventListener('click',()=>visualEditor.stepDraft(false));
+    this.el('redo-visual').addEventListener('click',()=>visualEditor.stepDraft(true));
+    this.el('confirm-version-delete').addEventListener('click',()=>this.deleteVersion());
+    this.el('cancel-version-delete').addEventListener('click',()=>{if(!busy)this.el('delete-version-dialog').close();});
+    this.el('delete-version-dialog').addEventListener('cancel',event=>{if(busy)event.preventDefault();});
+    this.el('delete-version-dialog').addEventListener('close',()=>{this.deleteTarget=null;});
+    this.el('visual-compare')?.addEventListener('toggle',event=>{
+      if(event.target.open)this.showSnapshots();
+      else this.clearSnapshots();
+    });
+    this.el('compare-page')?.addEventListener('change',()=>this.showSnapshots());
+    this.el('versions-dialog').addEventListener('close',()=>this.clear());
     this.el('compare-close').addEventListener('click',()=>this.clear());
     this.el('compare-restore-file').addEventListener('click',()=>{
       if(!this.restoreTarget)return;

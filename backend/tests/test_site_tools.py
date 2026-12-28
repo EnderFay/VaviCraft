@@ -1,3 +1,4 @@
+import base64
 from io import BytesIO
 import stat
 import unittest
@@ -5,7 +6,8 @@ from zipfile import ZipFile, ZipInfo
 
 import test_accounts
 from test_images import PNG
-from app.services.site_check import check_site
+from app.services.site_check import HEAVY_IMAGE_BYTES, check_site
+from app.services.page_tools import metadata, set_metadata
 from app.services.site_import import import_site
 
 
@@ -17,6 +19,11 @@ def make_zip(entries):
     return stream.getvalue()
 
 
+def page_with_metadata(title, content):
+    return ('<!doctype html><html lang="ru"><head><title>'+title+'</title>'
+            '<meta name="description" content="Описание страницы"></head><body>'+content+'</body></html>')
+
+
 class SiteToolsTests(unittest.TestCase):
     setUp = test_accounts.AccountTests.setUp
     register = test_accounts.AccountTests.register
@@ -26,8 +33,8 @@ class SiteToolsTests(unittest.TestCase):
 
     def test_import_remains_stopped_and_round_trips_nested_paths(self):
         self.register()
-        page = '<link rel="stylesheet" href="css/main.css"><img src="media/Моё фото.PNG" alt="Пример"><a href="pages/details.html">Перейти</a>'
-        entries = [('site/index.html', page), ('site/pages/details.html', '<title>Детали</title>'),
+        page = page_with_metadata('Главная', '<link rel="stylesheet" href="css/main.css"><img src="media/Моё фото.PNG" alt="Пример"><a href="pages/details.html">Перейти</a>')
+        entries = [('site/index.html', page), ('site/pages/details.html', page_with_metadata('Детали', '')),
                    ('site/css/main.css', 'body{background:url("../media/Моё фото.PNG")}'), ('site/media/Моё фото.PNG', PNG)]
         response = self.import_project(entries)
         self.assertEqual(response.status_code, 201, response.text)
@@ -36,6 +43,8 @@ class SiteToolsTests(unittest.TestCase):
         base = '/api/projects/' + project['id']
         version = project['version']['id']
         self.assertEqual(self.client.get(base+'/check').json(), {'total': 0, 'issues': []})
+        report = self.client.get(base+'/check', params={'version_id': version, 'include_pages': True}).json()
+        self.assertEqual(report, {'total': 0, 'issues': [], 'pages': ['index.html', 'pages/details.html']})
         image = self.client.get(base+'/image', params={'version_id': version, 'path': 'media/Моё фото.PNG'})
         self.assertEqual(image.content, PNG)
         self.assertEqual(image.headers['Content-Type'], 'image/png')
@@ -89,13 +98,40 @@ class SiteToolsTests(unittest.TestCase):
 
     def test_check_reports_broken_files_anchors_and_duplicate_ids(self):
         files = {
-            'index.html': '<a href="pages/about.html#ok">Good</a><a href="pages/about.html#wrong">Anchor</a>'
+            'index.html': page_with_metadata('Главная', '<a href="pages/about.html#ok">Good</a><a href="pages/about.html#wrong">Anchor</a>'
                           '<a href="missing.html">Bad</a><a href="https://example.invalid/">Skip</a>'
-                          '<img src="missing.png" srcset="media/ok.png 1x, missing-2x.png 2x" alt="">',
-            'pages/about.html': '<h1 id="ok">Hello</h1><p id="ok">Again</p>',
+                          '<img src="missing.png" srcset="media/ok.png 1x, missing-2x.png 2x" alt="">'),
+            'pages/about.html': page_with_metadata('О нас', '<h1 id="ok">Hello</h1><p id="ok">Again</p>'),
             'css/main.css': 'p{background:url(../media/ok.png)}a{background:url(missing.svg)}'
         }
         result = check_site(files, {'media/ok.png': ''})
         self.assertEqual(result['total'], 6)
         self.assertEqual({item['value'] for item in result['issues']},
                          {'ok','pages/about.html#wrong','missing.html','missing.png','missing-2x.png','missing.svg'})
+
+    def test_check_expands_accessibility_seo_and_image_findings(self):
+        source = ('<!doctype html><html><head><title> Главная </title></head><body>'
+                  '<input placeholder="Без подписи"><label for="person">Имя</label><input id="person">'
+                  '<label>Город<select><option>Москва</option></select></label>'
+                  '<input type="hidden"><label><select><option>Это не подпись</option></select></label>'
+                  '<img srcset="small.png 1x, big.png 2x" alt=""><img src="big.png" alt=""></body></html>')
+        files = {'index.html':source, 'other.html':page_with_metadata('главная', ''),
+                 'css/main.css':'body{background:url(../big.png)}'}
+        images = {name:base64.b64encode(bytes(size)).decode() for name, size in
+                  [('small.png', HEAVY_IMAGE_BYTES), ('big.png', HEAVY_IMAGE_BYTES+1), ('unused.png', HEAVY_IMAGE_BYTES+2)]}
+        issues = check_site(files, images)['issues']
+        self.assertCountEqual([issue['kind'] for issue in issues],
+                              ['missing_language', 'unnamed_field', 'unnamed_field', 'seo_description',
+                               'seo_duplicate_title', 'heavy_image', 'heavy_image'])
+        self.assertEqual({issue['file'] for issue in issues if issue['kind']=='heavy_image'}, {'index.html','css/main.css'})
+        self.assertEqual({issue['value'] for issue in issues if issue['kind']=='heavy_image'}, {'big.png'})
+
+    def test_page_metadata_fix_leaves_svg_title_and_preserves_doctype(self):
+        svg = '<svg><title>Иконка</title></svg>'
+        source = '<!doctype html>' + svg
+        issue = next(item for item in check_site({'index.html': source}, {})['issues'] if item['kind']=='seo_title')
+        self.assertEqual(issue['fix'], 'title')
+        fixed = set_metadata(source, {'title': 'Заголовок <1>'})
+        self.assertTrue(fixed.startswith('<!doctype html>'))
+        self.assertIn(svg, fixed)
+        self.assertEqual(metadata(fixed)['title'], 'Заголовок <1>')

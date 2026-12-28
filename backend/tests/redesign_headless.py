@@ -11,12 +11,13 @@ from pathlib import Path
 from urllib.request import urlopen,Request
 from urllib.parse import urlsplit
 from format_browser_checks import check_format
-from site_tools_browser_checks import check_site_tools
+from site_tools_browser_checks import check_project_styles, check_site_tools
 from page_management_browser_checks import check_page_management
 from editor_upgrades_browser_checks import check_editor_upgrades
 from workspace_enhancements_browser_checks import check_workspace_enhancements
 from studio_browser_checks import check_studio
 from block_move_browser_checks import check_block_move
+from submissions_browser_checks import check_submissions
 
 ROOT=Path(__file__).resolve().parents[1]/'data'/'redesign-qa'
 ARTIFACTS=ROOT/'artifacts'
@@ -31,6 +32,29 @@ BROWSER_CANDIDATES=[
 ]
 BROWSER=next((path for path in BROWSER_CANDIDATES if path.name.lower() in ('chrome.exe','browser.exe') and path.is_file()),None)
 CASES=[
+    ('references',1366,900,'discussion=1&references=1'),
+    ('references-mobile',360,850,'discussion=1&references=1'),
+    ('discussion',1366,900,'discussion=1'),
+    ('discussion-mobile',360,850,'discussion=1'),
+    ('project-memory',1366,900,'project_memory=1'),
+    ('project-memory-mobile',360,850,'project_memory=1'),
+    ('section-ai',1366,900,'section_ai=1'),
+    ('section-ai-mobile',360,850,'section_ai=1'),
+    ('element-ai',1366,900,'element_ai=1'),
+    ('element-ai-mobile',360,850,'element_ai=1'),
+    ('draft-recovery',1366,900,'draft_recovery=1&snapshot_screen=1'),
+    ('draft-recovery-mobile',360,850,'draft_recovery=1&snapshot_screen=1'),
+    ('studio-menu',1280,800,'inspect=menu&theme=dark'),
+    ('studio-insert',320,840,'inspect=insert&theme=dark'),
+    ('studio-properties',1366,800,'inspect=element&theme=dark'),
+    ('studio-model',390,850,'inspect=model&theme=light'),
+    ('pulse-home',1440,1060,'pulse=home&theme=dark'),
+    ('pulse-home-reduced',1440,1060,'pulse=home&theme=dark&wave_reduced=1'),
+    ('pulse-guest',390,850,'pulse=guest&theme=dark'),
+    ('pulse-code',1440,960,'pulse=code&theme=dark'),
+    ('pulse-code-mobile',320,840,'pulse=code&theme=light'),
+    ('pulse-phone',360,850,'pulse=phone&theme=dark'),
+    ('pulse-design',1440,960,'empty=1&template=edit&theme=dark'),
     ('home-light',1440,960,'empty=1&theme=light'),
     ('home-dark',1366,768,'empty=1&theme=dark'),
     ('home-mobile',360,850,'empty=1&theme=light'),
@@ -42,6 +66,10 @@ CASES=[
     ('command-palette',1280,860,'commands=1&theme=dark'),
     ('block-move-desktop',1440,1000,'block_move=1'),
     ('block-move-mobile',360,900,'block_move=1'),
+    ('group-alignment-desktop',1440,1000,'block_move=1&position=align'),
+    ('group-alignment-mobile',360,900,'block_move=1&position=align'),
+    ('group-distribution-desktop',1440,1000,'block_move=1&position=distribute'),
+    ('group-distribution-mobile',360,900,'block_move=1&position=distribute'),
     ('preview-toolbar-desktop',1440,1000,'toolbar=1&theme=dark'),
     ('preview-toolbar-code',1600,1000,'toolbar=1&code=1&theme=light'),
     ('preview-toolbar-mobile',320,900,'toolbar=1&theme=dark'),
@@ -55,10 +83,20 @@ CASES=[
     ('page-management-mobile',360,900,'page_management=1&theme=light'),
     ('site-tools-desktop',1440,1000,'site_tools=1&theme=dark'),
     ('site-tools-mobile',360,900,'site_tools=1&theme=light'),
+    ('forms-desktop',1440,1000,'forms=1&theme=dark'),
+    ('forms-mobile',390,900,'forms=1&theme=light'),
+    ('project-styles-desktop',1440,1000,'project_styles=1&theme=dark'),
+    ('project-styles-mobile',360,900,'project_styles=1&theme=light'),
     ('advanced-desktop',1440,1000,'format=1&theme=dark'),
     ('advanced-mobile',360,900,'format=1&theme=light'),
+    ('responsive-desktop',1440,1000,'format=1&responsive=1&theme=dark'),
+    ('responsive-mobile',360,900,'format=1&responsive=1&theme=light'),
     ('format-desktop',1440,1000,'format=1&theme=dark'),
     ('format-mobile',360,900,'format=1&theme=light'),
+    ('context-tools-desktop',1440,1000,'format=1&quick_context=1&theme=dark'),
+    ('context-tools-mobile',360,900,'format=1&quick_context=1&theme=light'),
+    ('style-inheritance-desktop',1440,1000,'format=1&inheritance=1&theme=dark'),
+    ('style-inheritance-mobile',360,900,'format=1&inheritance=1&theme=light'),
     ('tools-desktop',1600,1000,'code=1&images=1&tools=1&theme=dark'),
     ('tools-mobile',360,900,'code=1&images=1&tools=1'),
     ('panels-images',1600,1000,'code=1&panels=1&images=1&theme=dark'),
@@ -210,6 +248,8 @@ def main():
         for name,width,height,query in cases:
             driver.call('Emulation.setDeviceMetricsOverride',{'width':width,'height':height,'deviceScaleFactor':1,'mobile':width<600})
             driver.call('Emulation.setTouchEmulationEnabled',{'enabled':width<600 and 'block_move=1' in query})
+            if 'wave_reduced=1' in query:
+                driver.call('Emulation.setEmulatedMedia',{'features':[{'name':'prefers-reduced-motion','value':'reduce'}]})
             driver.call('Page.navigate',{'url':f'http://localhost:8001/qa?{query}&case={name}'})
             result=None
             for attempt in range(150):
@@ -218,13 +258,17 @@ def main():
                 time.sleep(.1)
             if result is None:result={'errors':['QA result missing']}
             if 'backdrop=1' in query:check_backdrops(driver,result)
-            if 'format=1' in query:check_format(driver,result)
+            if 'format=1' in query:check_format(driver,result,quick='quick_context=1' in query,inheritance='inheritance=1' in query,responsive='responsive=1' in query)
             if 'site_tools=1' in query:check_site_tools(driver,result)
+            if 'forms=1' in query:check_submissions(driver,result)
+            if 'project_styles=1' in query:check_project_styles(driver,result)
             if 'page_management=1' in query:check_page_management(driver,result)
             if 'editor_upgrades=1' in query:check_editor_upgrades(driver,result)
             if 'workspace_enhancements=1' in query:check_workspace_enhancements(driver,result)
             if 'studio=1' in query:check_studio(driver,result)
-            if 'block_move=1' in query:check_block_move(driver,result,width<600)
+            if 'block_move=1' in query:
+                positioning=dict(item.split('=',1) for item in query.split('&')).get('position')
+                check_block_move(driver,result,width<600,positioning)
             driver.evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
             metrics=driver.call('Page.getLayoutMetrics')
             size=metrics.get('cssContentSize',metrics['contentSize'])
@@ -233,6 +277,8 @@ def main():
             results[name]=result
             (ARTIFACTS/(name+'.json')).write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')
             print(name+': '+('PASS' if not result['errors'] else json.dumps(result['errors'],ensure_ascii=True)),flush=True)
+            if 'wave_reduced=1' in query:
+                driver.call('Emulation.setEmulatedMedia',{'features':[]})
     finally:
         if driver:
             try:driver.call('Browser.close')

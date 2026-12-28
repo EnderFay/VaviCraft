@@ -3,11 +3,52 @@ import html
 import re
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
-from app.services.design import FONTS
+from app.services.design import FONTS, SHADOWS
 
 VOID={'area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr'}
 BLOCKED={'html','head','script','style','meta','link','base','title','noscript','template','svg','path','defs','use'}
 TEXT_TAGS={'button','a','p','span','label','li','h1','h2','h3','h4','h5','h6','strong','em','small','b','i','option','div','section','article','main','header','footer','nav','aside','figcaption','td','th','summary'}
+
+PROJECT_STYLE_FIELDS = {
+    'background': ('background', 'background-color'),
+    'color': ('color',),
+    'font': ('font-family',),
+    'font_size': ('font-size',),
+    'padding_y': ('padding-top', 'padding-bottom', 'padding-block', 'padding-block-start', 'padding-block-end'),
+    'gap': ('gap', 'row-gap', 'column-gap'),
+    'radius': ('border-radius', 'border-top-left-radius', 'border-top-right-radius',
+               'border-bottom-left-radius', 'border-bottom-right-radius'),
+    'shadow': ('box-shadow',),
+    'button_border': ('border', 'border-width', 'border-style', 'border-color'),
+}
+INHERITED_TEXT_PROPERTIES = {'color', 'font-family', 'font-size'}
+PROPAGATED_STYLES = 'data-vavicraft-inherited-text'
+STYLE_TOKENS = re.compile(r'''/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\\.|[;(){}\[\]]''', re.S)
+
+
+def style_declarations(inline):
+    """Split top-level declarations while preserving strings, comments and data URLs."""
+    declarations = []
+    start = depth = 0
+    for token in STYLE_TOKENS.finditer(inline):
+        value = token[0]
+        if value in ('(', '[', '{'):
+            depth += 1
+        elif value in (')', ']', '}'):
+            depth = max(0, depth - 1)
+        elif value == ';' and not depth:
+            declarations.append(inline[start:token.start()])
+            start = token.end()
+    declarations.append(inline[start:])
+    return declarations
+
+
+def declaration_name(declaration):
+    match = re.match(r'^\s*(?:/\*.*?\*/\s*)*([\w-]+)\s*:', declaration, re.S)
+    if not match:
+        return ''
+    name = match[1]
+    return name if name.startswith('--') else name.lower()
 
 NAVIGATION_SCRIPT='''<script data-vavicraft-navigation="1">
 document.addEventListener('click',function(event){
@@ -128,7 +169,7 @@ def list_pages(files):
     return result
 
 
-def edit_element(source,node_id,styles,text=None,image_path=None,link=None,alt=None):
+def edit_element(source,node_id,styles,text=None,image_path=None,link=None,alt=None,*,style_descendants=True,reset_styles=()):
     doc=Document(source)
     if node_id<0 or node_id>=len(doc.nodes) or doc.nodes[node_id]['tag'] in BLOCKED:
         raise ValueError('Элемент не найден. Выберите его заново в режиме редактирования.')
@@ -148,7 +189,7 @@ def edit_element(source,node_id,styles,text=None,image_path=None,link=None,alt=N
             raise ValueError('У элемента есть вложенная разметка. Выберите сам текст внутри него, чтобы сохранить остальные элементы.')
         start,end=own_text[0] if node['children'] else (node['start_end'],node['end'])
         changes.append((start,end,html.escape(text,quote=False)))
-    values={}
+    values={prop: None for field in reset_styles for prop in PROJECT_STYLE_FIELDS[field]}
     for key,value in styles.items():
         if value is None:
             continue
@@ -173,7 +214,7 @@ def edit_element(source,node_id,styles,text=None,image_path=None,link=None,alt=N
         elif key in ('border_width','min_height','gap'):
             values[key.replace('_','-')]=f'{value}px'
         elif key == 'width_percent':
-            values['width'] = f'{value}%' if value else 'auto'
+            values['width'] = f'{value:g}%' if value else 'auto'
             if value:
                 values['box-sizing'] = 'border-box'
         elif key == 'layout':
@@ -184,14 +225,21 @@ def edit_element(source,node_id,styles,text=None,image_path=None,link=None,alt=N
             if value == 'grid':
                 values['grid-template-columns'] = 'repeat(auto-fit,minmax(min(100%,180px),1fr))'
         elif key == 'shadow':
-            values['box-shadow'] = {'none':'none','soft':'0 4px 16px rgb(0 0 0 / 12%)','strong':'0 12px 32px rgb(0 0 0 / 25%)'}[value]
+            values['box-shadow'] = SHADOWS[value]
         elif key == 'opacity':
             values['opacity'] = str(value / 100)
+        elif key == 'aspect_ratio':
+            if node['tag'] != 'img':
+                raise ValueError('Кадрирование доступно только для изображения.')
+            values['aspect-ratio'] = value
+            values['height'] = 'auto'
+            if value != 'auto' and not styles.get('object_fit'):
+                values['object-fit'] = 'cover'
         elif key in ('font_weight','font_style','text_decoration','text_align','line_height','border_color','border_style','object_fit'):
             values[key.replace('_','-')]=str(value)
         else:
             values[key]=value
-    def update_style(target,properties):
+    def update_style(target,properties,propagated=()):
         attrs=list(target['attrs'])
         if link is not None and target['id']==node_id:
             attribute='href' if node['tag']=='a' else 'data-vavicraft-href'
@@ -202,14 +250,19 @@ def edit_element(source,node_id,styles,text=None,image_path=None,link=None,alt=N
             attrs=[(key,value) for key,value in attrs if key not in ('src','srcset','sizes')]+[('src',image_path)]
         if alt is not None and target['id'] == node_id:
             attrs=[(key,value) for key,value in attrs if key != 'alt']+[('alt',alt)]
-        inline=next((value or '' for key,value in attrs if key=='style'),'')
-        for key,value in properties.items():
-            inline=re.sub(r'(?:^|;)\s*'+re.escape(key)+r'\s*:[^;]*(?=;|$)','',inline,flags=re.IGNORECASE).strip('; ')
-            if value is not None:
-                inline+=( '; ' if inline else '')+key+': '+value+' !important'
         if properties:
-            attrs=[(key,value) for key,value in attrs if key!='style']
+            original=dict(attrs)
+            declarations=style_declarations(original.get('style') or '')
+            inline=';'.join(part for part in declarations if declaration_name(part) not in properties).strip('; ')
+            for key,value in properties.items():
+                if value is not None:
+                    inline+=('; ' if inline else '')+key+': '+value+' !important'
+            inherited=set((original.get(PROPAGATED_STYLES) or '').split())
+            inherited.difference_update(properties)
+            inherited.update(prop for prop in propagated if properties[prop] is not None)
+            attrs=[(key,value) for key,value in attrs if key not in ('style',PROPAGATED_STYLES)]
             if inline:attrs.append(('style',inline))
+            if inherited:attrs.append((PROPAGATED_STYLES,' '.join(sorted(inherited))))
         changes.append((target['start'],target['start_end'],start_tag(target,attrs)))
     if values or image_path is not None or link is not None or alt is not None:
         update_style(node,values)
@@ -222,14 +275,22 @@ def edit_element(source,node_id,styles,text=None,image_path=None,link=None,alt=N
                             attrs=[(key,value) for key,value in child['attrs'] if key not in ('srcset','sizes')]
                             changes.append((child['start'],child['start_end'],start_tag(child,attrs)))
         typography={key:value for key,value in values.items() if key in ('font-family','font-size','color','font-weight','font-style','text-decoration','line-height')}
-        if typography:
-            pending=list(node['children'])
+        if typography and style_descendants:
+            pending=[(child_id,typography) for child_id in node['children']]
             while pending:
-                child=doc.nodes[pending.pop()]
+                child_id,properties=pending.pop()
+                child=doc.nodes[child_id]
                 if child['tag'] in BLOCKED:
                     continue
-                pending.extend(child['children'])
-                update_style(child,typography)
+                attrs=dict(child['attrs'])
+                inherited=set((attrs.get(PROPAGATED_STYLES) or '').split())
+                own={declaration_name(part) for part in style_declarations(attrs.get('style') or '')}-inherited
+                continued={prop:value for prop,value in properties.items()
+                           if prop not in INHERITED_TEXT_PROPERTIES or prop not in own}
+                updates={prop:value for prop,value in continued.items() if value is not None or prop in inherited}
+                if updates:
+                    update_style(child,updates,updates.keys() & INHERITED_TEXT_PROPERTIES)
+                pending.extend((child_id,continued) for child_id in child['children'] if continued)
     if link and node['tag']=='button' and not any(item['tag']=='script' and ('data-vavicraft-navigation','1') in item['attrs'] for item in doc.nodes):
         body=next((item for item in doc.nodes if item['tag']=='body' and item['end'] is not None),None)
         position=body['end'] if body else len(source)

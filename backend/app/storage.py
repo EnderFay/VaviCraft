@@ -52,6 +52,12 @@ def initialize():
             CREATE INDEX IF NOT EXISTS projects_owner ON projects(user_id, updated_at);
             CREATE INDEX IF NOT EXISTS messages_project ON messages(project_id, id);
             CREATE INDEX IF NOT EXISTS versions_project ON versions(project_id, id);
+            CREATE TABLE IF NOT EXISTS form_submissions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                page TEXT NOT NULL, name TEXT NOT NULL, email TEXT NOT NULL,
+                message TEXT NOT NULL, created_at REAL NOT NULL);
+            CREATE INDEX IF NOT EXISTS submissions_project ON form_submissions(project_id, id);
         ''')
         user_columns = {row['name'] for row in db.execute('PRAGMA table_info(users)')}
         for name, definition in (
@@ -67,8 +73,14 @@ def initialize():
             if 'provider' not in columns:
                 db.execute(f"ALTER TABLE {table} ADD COLUMN provider TEXT NOT NULL DEFAULT 'ollama'")
         columns = {row['name'] for row in db.execute('PRAGMA table_info(projects)')}
+        if 'kind' not in {row['name'] for row in db.execute('PRAGMA table_info(messages)')}:
+            db.execute("ALTER TABLE messages ADD COLUMN kind TEXT NOT NULL DEFAULT 'site'")
         if 'active_version_id' not in columns:
             db.execute('ALTER TABLE projects ADD COLUMN active_version_id INTEGER')
+        if 'memory' not in columns:
+            db.execute("ALTER TABLE projects ADD COLUMN memory TEXT NOT NULL DEFAULT '{}'")
+        if 'memory_revision' not in columns:
+            db.execute('ALTER TABLE projects ADD COLUMN memory_revision INTEGER NOT NULL DEFAULT 0')
         if 'name_custom' not in columns:
             db.execute('ALTER TABLE projects ADD COLUMN name_custom INTEGER NOT NULL DEFAULT 0')
         if 'design' not in {row['name'] for row in db.execute('PRAGMA table_info(versions)')}:
@@ -85,9 +97,20 @@ def initialize():
         )''')
         from app import job_storage
         job_storage.initialize(db)
+        # Older generation jobs already recorded the exact input version.
+        db.execute('''UPDATE versions AS v
+            SET undo_version_id = (
+                SELECT previous.id FROM generation_jobs AS job
+                JOIN versions AS previous ON previous.id=job.context_version_id AND previous.project_id=v.project_id
+                WHERE job.version_id=v.id AND job.project_id=v.project_id AND previous.id<v.id
+                ORDER BY job.created_at DESC LIMIT 1
+            )
+            WHERE v.undo_version_id IS NULL AND v.redo_version_id IS NULL
+              AND EXISTS (SELECT 1 FROM generation_jobs AS job
+                          WHERE job.version_id=v.id AND job.project_id=v.project_id AND job.context_version_id IS NOT NULL)''')
         interrupted = db.execute("SELECT id FROM projects WHERE status IN ('generating','starting','stopping','deleting','restoring','previewing','styling') AND NOT EXISTS (SELECT 1 FROM generation_jobs j WHERE j.project_id=projects.id AND j.status='queued')").fetchall()
         for row in interrupted:
-            job_error=db.execute("SELECT error FROM generation_jobs WHERE project_id=? AND status='interrupted' ORDER BY created_at DESC LIMIT 1",(row['id'],)).fetchone()
+            job_error=db.execute("SELECT error FROM generation_jobs WHERE project_id=? AND kind='site' AND status='interrupted' ORDER BY created_at DESC LIMIT 1",(row['id'],)).fetchone()
             error = job_error['error'] if job_error else 'Сервер был перезапущен. Повторите операцию или откройте сохранённую версию.'
             db.execute("UPDATE projects SET status='failed', error=? WHERE id=?", (error, row['id']))
             db.execute('INSERT INTO messages(project_id, role, content, created_at) VALUES(?,?,?,?)', (row['id'], 'error', error, time.time()))
@@ -178,15 +201,18 @@ def owned_project(db, project_id, user_id):
 
 def list_projects(user_id):
     with connection() as db:
-        return [dict(row) for row in db.execute('''SELECT p.*, (SELECT content FROM messages m WHERE m.project_id=p.id AND role='user' ORDER BY id LIMIT 1) AS description
-                                                FROM projects p WHERE user_id=? ORDER BY updated_at DESC''', (user_id,))]
+        rows = db.execute('''SELECT p.id,p.user_id,p.name,p.model,p.provider,p.status,p.error,p.created_at,
+                                                p.updated_at,p.active_version_id,p.name_custom, (SELECT content FROM messages m WHERE m.project_id=p.id AND role='user' ORDER BY id LIMIT 1) AS description
+                                                FROM projects p WHERE user_id=? ORDER BY updated_at DESC''', (user_id,))
+        return [dict(row) for row in rows]
 
 def detail(project_id, user_id):
     with connection() as db:
         # Read the project and its latest job from the same SQLite snapshot.
         db.execute('BEGIN')
         project = owned_project(db, project_id, user_id)
-        project['messages'] = [dict(row) for row in db.execute('SELECT role, content, created_at FROM messages WHERE project_id=? ORDER BY id', (project_id,))]
+        project['memory'] = json.loads(project['memory'])
+        project['messages'] = project_messages(db, project_id)
         version = selected_version(db, project)
         project['version'] = {key:version[key] for key in ('id','is_demo','model','provider','deployment','created_at','undo_version_id','redo_version_id')} if version else None
         if project['version']:
@@ -195,6 +221,12 @@ def detail(project_id, user_id):
         from app import job_storage
         project['job']=job_storage.latest(db,project_id)
     return project
+
+def project_messages(db, project_id):
+    return [dict(row) for row in db.execute(
+        'SELECT role,content,created_at,kind FROM messages WHERE project_id=? ORDER BY id', (project_id,),
+    )]
+
 
 def export_files(project_id, user_id, version_id=None):
     with connection() as db:
@@ -226,13 +258,14 @@ def begin_generation(user_id, project_id, prompt, model, provider='ollama', job=
             db.execute('INSERT INTO projects(id,user_id,name,model,provider,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)',
                        (project_id, user_id, prompt[:70], model, provider, 'generating', now, now))
         db.execute('INSERT INTO messages(project_id,role,content,created_at) VALUES(?,?,?,?)', (project_id, 'user', prompt, now))
-        previous = selected_version(db, owned_project(db, project_id, user_id))
+        current = owned_project(db, project_id, user_id)
+        previous = selected_version(db, current)
         if job:
             from app import job_storage
             pending=db.execute("SELECT count(*) FROM generation_jobs WHERE user_id=? AND status IN ('queued','running')",(user_id,)).fetchone()[0]
             if pending>=20:
                 raise HTTPException(429,'В очереди уже 20 ваших заданий. Дождитесь завершения.')
-            job_storage.create(db,job['id'],project_id,user_id,prompt,model,provider,previous,job['background'])
+            job_storage.create(db,job['id'],project_id,user_id,prompt,model,provider,previous,job['background'],memory=json.loads(current['memory']))
         history = [{'role': 'user', 'content': previous['prompt']}, {'role': 'assistant', 'content': json.dumps(model_context(json.loads(previous['files'])),ensure_ascii=False)}] if previous else []
     return project_id, history
 
@@ -253,7 +286,7 @@ def save_import(user_id, project, path, model, template=None):
     now = time.time()
     message = 'Сайт импортирован из ZIP. Нажмите «Запустить сайт», чтобы открыть предпросмотр.'
     if template:
-        message = f'Проект создан по шаблону «{template}». В режиме «Редактирование» дважды нажмите на текст, чтобы заменить его.'
+        message = f'Проект создан по шаблону «{template}». В режиме «Дизайн» дважды нажмите на текст, чтобы заменить его.'
     with connection() as db:
         db.execute('INSERT INTO projects(id,user_id,name,model,provider,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)',
                    (project_id,user_id,project.project_name,model,'ollama','stopped',now,now))
@@ -271,13 +304,13 @@ def complete(project_id, version_id, deployment, message=None, job_id=None):
         if message:
             db.execute('INSERT INTO messages(project_id,role,content,created_at) VALUES(?,?,?,?)', (project_id, 'assistant', message, time.time()))
 
-def fail(project_id, message, job_id=None, error_code=503, interrupted=False):
+def fail(project_id, message, job_id=None, error_code=503, interrupted=False, diagnostic=None):
     with connection() as db:
         db.execute("UPDATE projects SET status='failed', error=?, updated_at=? WHERE id=?", (message, time.time(), project_id))
         db.execute('INSERT INTO messages(project_id,role,content,created_at) VALUES(?,?,?,?)', (project_id, 'error', message, time.time()))
         if job_id:
             from app import job_storage
-            job_storage.finish(db,job_id,'interrupted' if interrupted else 'failed',message,error_code)
+            job_storage.finish(db,job_id,'interrupted' if interrupted else 'failed',message,error_code,diagnostic)
 
 def selected_version(db, project, version_id=None):
     selected = version_id if version_id is not None else project.get('active_version_id')
@@ -293,6 +326,27 @@ def selected_version(db, project, version_id=None):
 def require_idle(project):
     if project['status'] in BUSY_STATUSES:
         raise HTTPException(409, 'Дождитесь завершения текущей операции с проектом.')
+
+
+def project_memory(project_id, user_id):
+    with connection() as db:
+        project = owned_project(db, project_id, user_id)
+        return {'memory': json.loads(project['memory']), 'revision': project['memory_revision']}
+
+
+def save_project_memory(project_id, user_id, memory, revision):
+    with connection() as db:
+        db.execute('BEGIN IMMEDIATE')
+        project = owned_project(db, project_id, user_id)
+        if project['status'] == 'deleting':
+            raise HTTPException(409, 'Проект удаляется.')
+        if project['memory_revision'] != revision:
+            raise HTTPException(409, 'Память проекта изменилась в другой вкладке. Загрузите сохранённые данные.')
+        if json.loads(project['memory']) == memory:
+            return {'memory': memory, 'revision': revision}
+        db.execute('UPDATE projects SET memory=?, memory_revision=?, updated_at=? WHERE id=?',
+                   (json.dumps(memory, ensure_ascii=False), revision + 1, time.time(), project_id))
+        return {'memory': memory, 'revision': revision + 1}
 
 
 def rename_project(project_id, user_id, name):
@@ -335,14 +389,21 @@ def save_library_block(project_id, user_id, version_id, label, markup, base):
         return {'id':block_id,'label':label}
 
 
-def begin_operation(project_id, user_id, operation, version_id=None, require_version=False, expected_version_id=None):
+def begin_operation(project_id, user_id, operation, version_id=None, require_version=False, expected_version_id=None, *, historical_only=False):
     if operation not in BUSY_STATUSES:
         raise ValueError('Unknown project operation')
     with connection() as db:
         db.execute('BEGIN IMMEDIATE')
         project = owned_project(db, project_id, user_id)
         require_idle(project)
+        if operation == 'deleting' and db.execute(
+            "SELECT 1 FROM generation_jobs WHERE project_id=? AND kind IN ('element','discussion') AND status='running'",
+            (project_id,),
+        ).fetchone():
+            raise HTTPException(409, 'Дождитесь завершения запроса к модели.')
         version = selected_version(db, project, version_id)
+        if historical_only and version and version['id'] == selected_version(db, project)['id']:
+            raise HTTPException(409, 'Текущую версию удалить нельзя.')
         if expected_version_id is not None and (not version or version['id']!=expected_version_id):
             raise HTTPException(409, 'Версия сайта изменилась. Откройте настройки заново.')
         if require_version and not version:
@@ -378,6 +439,24 @@ def delete_project_records(project_id, user_id):
         db.execute('DELETE FROM generation_jobs WHERE project_id=?', (project_id,))
         db.execute('DELETE FROM versions WHERE project_id=?', (project_id,))
         db.execute('DELETE FROM projects WHERE id=?', (project_id,))
+
+
+def finish_version_deletion(project, version_id, *, remove):
+    with connection() as db:
+        db.execute('BEGIN IMMEDIATE')
+        project_id = project['id']
+        locked = owned_project(db, project_id, project['user_id'])
+        if locked['status'] != 'deleting':
+            raise HTTPException(409, 'Проект не подготовлен к удалению версии.')
+        if remove:
+            if selected_version(db, locked)['id'] == version_id:
+                raise HTTPException(409, 'Текущую версию удалить нельзя.')
+            db.execute('DELETE FROM versions WHERE project_id=? AND id=?', (project_id, version_id))
+            for column in ('undo_version_id', 'redo_version_id'):
+                db.execute(f'UPDATE versions SET {column}=NULL WHERE project_id=? AND {column}=?',
+                           (project_id, version_id))
+        db.execute('UPDATE projects SET status=?,error=? WHERE id=?',
+                   (project['status'], project['error'], project_id))
 
 
 def relocate_version(project_id,version_id,path):

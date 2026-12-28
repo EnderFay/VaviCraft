@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Список вещей и дел перед поездкой в Карелию.">
+  <meta name="vavicraft-preview-storage" content="sever-checklist">
+  <title>Север — чек-лист поездки</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="checklist.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <span class="brand">△ Север</span>
+    <span class="trip">Карелия · 3 дня на Ладоге</span>
+  </header>
+  <main>
+    <section class="intro">
+      <h1>Собираемся<br>в Карелию<span>.</span></h1>
+      <p>Вещи в дорогу и дела перед выездом в одном списке.</p>
+    </section>
+    <section class="checklist" aria-labelledby="checklist-title">
+      <div class="summary">
+        <h2 id="checklist-title">Чек-лист поездки</h2>
+        <span id="remaining" aria-live="polite"></span>
+      </div>
+      <progress id="progress" value="0" max="1" aria-label="Готовность к поездке"></progress>
+      <form id="add-item">
+        <label for="item-text">Новый пункт</label>
+        <div class="entry">
+          <input id="item-text" type="text" maxlength="100" placeholder="Например, дождевик" required disabled>
+          <button type="submit" disabled>Добавить</button>
+        </div>
+      </form>
+      <ul id="items"></ul>
+      <p id="empty" hidden>Список пуст. Добавьте первый пункт.</p>
+      <p id="storage-status" role="status">Загружаем список…</p>
+    </section>
+  </main>
+</body>
+</html>

@@ -114,7 +114,7 @@ const profileMenu = {
   },
   init() {
     $('account-button').addEventListener('click',()=>{
-      if (!user) showAuth();
+      if (!user) { setAuthMode('login'); showAuth(); }
       else if ($('profile-menu').hidden) this.open();
       else this.toggle(false);
     });
