@@ -31,7 +31,7 @@ async function main() {
   const documentHandlers={};
   const downloads = [];
   class BrowserURL extends URL { static createObjectURL() { return 'blob:test-export'; } static revokeObjectURL() {} }
-  let delayOllama;
+  let delayCatalog;
   const response = data => ({ok: true, json: async () => JSON.parse(JSON.stringify(data))});
   const managed = {id:'saved',name:'Saved',provider:'gigachat',model:'GigaChat',messages:[],status:'ready',version:{id:2}};
   const project = {id: 'project1', name: 'Example', provider:'gigachat', model:'GigaChat', messages:[], status:'ready',version:null};
@@ -48,9 +48,9 @@ async function main() {
       if (url === '/api/projects') return response({projects:[]});
       if (url.startsWith('/api/models')) {
         const provider = new URL(url, 'http://localhost').searchParams.get('provider');
-        if (provider === 'ollama' && delayOllama) return delayOllama;
-        const model = provider === 'gigachat' ? 'GigaChat' : 'phi3:mini';
-        return response({models:[model],default_model:model,is_demo:false});
+        assert.equal(provider,'gigachat');
+        if (delayCatalog) return delayCatalog;
+        return response({models:['GigaChat'],default_model:'GigaChat',is_demo:false});
       }
       if (url.startsWith('/api/projects/saved/download')) return {ok:true, blob:async () => Buffer.from('test zip')};
       if (url.startsWith('/api/projects/saved/files')) return response({version_id:Number(new URL(url,'http://localhost').searchParams.get('version_id')||managed.version.id),files:{'index.html':'<script>window.secret = 1</script>','style.css':'body { color: red; }'}});
@@ -84,7 +84,7 @@ async function main() {
   vm.runInContext(fs.readFileSync(path.join(root,'code-editor.js'),'utf8'),context);
   await vm.runInContext(fs.readFileSync(path.join(root, 'app.js'), 'utf8'), context);
   await vm.runInContext('appReady',context);
-  assert.equal(element('model-select').value, 'phi3:mini');
+  assert.equal(vm.runInContext('selectedModel',context), 'GigaChat');
   element('project-more').open=true;documentHandlers.click({target:element('prompt')});assert.equal(element('project-more').open,false);
   element('preview-more').open=true;documentHandlers.keydown({key:'Escape'});assert.equal(element('preview-more').open,false);
   const backdropEvent=(dialog,x=400,y=100,target=dialog)=>({target,button:0,clientX:x,clientY:y,preventDefault(){},stopPropagation(){}});
@@ -100,11 +100,8 @@ async function main() {
   assert.equal(element('projects-toggle')['aria-expanded'],'false');
   console.log('PASS: seven modal backdrops dismiss safely, while inside clicks, drags and busy operations do not');
 
-  element('provider-select').value = 'gigachat';
-  element('provider-select').handlers.change();
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(element('model-select').value, 'GigaChat');
-  assert.equal(element('provider-note').hidden, false);
+  assert.equal(vm.runInContext('selectedModel',context), 'GigaChat');
+  assert.equal(element('model-note').textContent, '');
   element('prompt').value = 'Create a website';
   await element('prompt-form').handlers.submit({preventDefault(){}});
   const sent = JSON.parse(requests.find(request => request.url === '/api/projects/generate').options.body);
@@ -112,23 +109,24 @@ async function main() {
   assert.equal(sent.model, 'GigaChat');
   assert.equal(sent.prompt, 'Create a website');
   assert.equal(sent.background, true);
-  console.log('PASS: provider selection sends the correct provider and model');
+  console.log('PASS: new requests use the GigaChat catalog and model');
 
   let release;
-  delayOllama = new Promise(resolve => { release = resolve; });
-  const oldRequest = vm.runInContext("selectedProvider='ollama'; loadModels('');", context);
-  await vm.runInContext("selectedProvider='gigachat'; loadModels('');", context);
-  release(response({models:['phi3:mini'], default_model:'phi3:mini'}));
+  delayCatalog = new Promise(resolve => { release = resolve; });
+  const oldRequest = vm.runInContext("loadModels('');", context);
+  delayCatalog = null;
+  await vm.runInContext("loadModels('');", context);
+  release(response({models:['GigaChat-old'], default_model:'GigaChat-old'}));
   await oldRequest;
-  delayOllama = null;
-  assert.equal(element('model-select').value, 'GigaChat');
-  console.log('PASS: delayed response from another provider does not overwrite the model');
+  assert.equal(vm.runInContext('selectedModel',context), 'GigaChat');
+  console.log('PASS: a delayed catalog response cannot overwrite the latest result');
 
-  vm.runInContext("selectedProvider='ollama'; renderProject({id:'saved',name:'Saved',provider:'gigachat',model:'GigaChat',messages:[],version:null});", context);
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(element('provider-select').value, 'gigachat');
-  assert.equal(element('model-select').value, 'GigaChat');
-  console.log('PASS: saved project restores its provider and model');
+  const catalogReads=requests.filter(item=>item.url.startsWith('/api/models')).length;
+  vm.runInContext("renderProject({id:'saved',name:'Saved',provider:'ollama',model:'phi3:mini',messages:[],version:null});", context);
+  assert.equal(vm.runInContext('selectedProvider',context), 'gigachat');
+  assert.equal(vm.runInContext('selectedModel',context), 'GigaChat');
+  assert.equal(requests.filter(item=>item.url.startsWith('/api/models')).length,catalogReads);
+  console.log('PASS: an Ollama project opens without returning to its former provider');
   assert.equal(element('download-site').hidden, true);
   vm.runInContext("renderProject({id:'saved',name:'Saved',provider:'gigachat',model:'GigaChat',messages:[],version:{id:1}}); setBusy(false);", context);
   assert.equal(element('download-site').hidden, false);

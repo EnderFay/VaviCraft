@@ -2,7 +2,7 @@
 import html
 import re
 
-from app.services.design import FONTS
+from app.services.design import FONTS, PROJECT_STYLES, SHADOWS
 from app.services.visual_editor import BLOCKED, Document, patches, start_tag
 
 BLOCK_NAMES = {
@@ -25,6 +25,20 @@ def block_markup(kind):
         return f'<footer style="{panel}"><strong>Название сайта</strong><p>Информация о компании</p><p><a href="#top">Наверх ↑</a></p></footer>'
     if kind == 'contacts':
         return f'<section style="{panel}"><h2>Контакты</h2><p>Добавьте адрес и часы работы.</p><a href="mailto:hello@example.com">hello@example.com</a></section>'
+    if kind == 'contact-form':
+        field = 'display:block;box-sizing:border-box;width:100%;margin-top:5px;padding:8px;font:inherit'
+        return f'''<form method="post" data-vavicraft-form="contact" style="{panel}">
+  <h2>Оставить заявку</h2>
+  <p>Оставьте контакты, чтобы обсудить детали.</p>
+  <fieldset disabled data-vavicraft-form-fields style="display:grid;gap:12px;border:0;padding:0;min-width:0;margin:16px 0">
+    <legend style="padding:0 0 8px">Контактные данные</legend>
+    <label>Имя<input name="name" required maxlength="80" autocomplete="off" style="{field}"></label>
+    <label>Email<input name="email" type="email" required maxlength="254" autocomplete="off" style="{field}"></label>
+    <label>Сообщение<textarea name="message" rows="3" maxlength="1000" style="{field}"></textarea></label>
+    <button type="submit" data-vavicraft-form-submit style="justify-self:start">Отправить заявку</button>
+  </fieldset>
+  <p role="status" data-vavicraft-form-status>Приём заявок доступен в предпросмотре студии.</p>
+</form>'''
     if kind == 'cards':
         content = ''.join(f'<article style="{card}"><h3>{title}</h3><p>Добавьте описание.</p></article>' for title in ('Первая услуга', 'Вторая услуга', 'Третья услуга'))
     elif kind == 'pricing':
@@ -62,6 +76,14 @@ def outline(source):
 
 
 PALETTE_KEYS = ('background', 'text', 'accent', 'font')
+PROJECT_STYLE_MARKER = 'data-vavicraft-project-styles'
+
+
+def accent_ink(accent):
+    rgb = [int(accent[index:index + 2], 16) / 255 for index in (1, 3, 5)]
+    luminance = sum(weight * (channel / 12.92 if channel <= .04045 else ((channel + .055) / 1.055) ** 2.4)
+                    for weight, channel in zip((.2126, .7152, .0722), rgb))
+    return '#111111' if luminance > .19 else '#ffffff'
 
 
 def palette_settings(source):
@@ -93,12 +115,8 @@ def apply_palette(source, options):
         rules.append('body, body :where(h1,h2,h3,h4,h5,h6,p,li,label,summary,figcaption) { color: '+options['text']+' !important; }')
     if 'accent' in options:
         accent = options['accent']
-        rgb = [int(accent[index:index + 2], 16) / 255 for index in (1, 3, 5)]
-        luminance = sum(weight * (channel / 12.92 if channel <= .04045 else ((channel + .055) / 1.055) ** 2.4)
-                        for weight, channel in zip((.2126, .7152, .0722), rgb))
-        ink = '#111111' if luminance > .19 else '#ffffff'
         rules.append(f'body a {{ color: {accent} !important; }}')
-        rules.append(f'body :is(button,.btn,.button,[role="button"]) {{ background: {accent} !important; color: {ink} !important; border-color: {accent} !important; }}')
+        rules.append(f'body :is(button,.btn,.button,[role="button"]) {{ background: {accent} !important; color: {accent_ink(accent)} !important; border-color: {accent} !important; }}')
     if 'font' in options:
         rules.append('body, body :where(h1,h2,h3,h4,h5,h6,p,a,button,label,li,input,select,textarea) { font-family: '+FONTS[options['font']]+' !important; }')
     if rules:
@@ -108,3 +126,85 @@ def apply_palette(source, options):
         position = body['end'] if body else len(source)
         changes.append((position, position, block))
     return patches(source, changes)
+
+
+def project_style_block(options):
+    tokens, rules = {}, []
+    buttons = 'body :is(button,input[type="button"],input[type="submit"],.btn,.button,[role="button"])'
+
+    def token(name, value):
+        name = f'--vavicraft-project-{name}'
+        tokens[name] = value
+        return f'var({name})'
+
+    def add(selector, declarations):
+        # Zero specificity lets existing page settings and inline element edits win.
+        block = ' '.join(f'{name}: {value} !important;' for name, value in declarations.items())
+        rules.append(f':where({selector}) {{ {block} }}')
+
+    if 'background' in options:
+        add('html, body, body > :is(main,header,footer,section)', {
+            'background': token('background', options['background']),
+        })
+    if 'text' in options:
+        add('body, body :is(h1,h2,h3,h4,h5,h6,p,li,label,summary,figcaption)', {
+            'color': token('text', options['text']),
+        })
+    if 'font' in options:
+        add('body, body :is(p,a,li,label,input,textarea,select,button,blockquote,small,strong,span,div,h1,h2,h3,h4,h5,h6)', {
+            'font-family': token('font', FONTS[options['font']]),
+        })
+    if 'heading_font' in options:
+        add('body :is(h1,h2,h3,h4,h5,h6), body :is(h1,h2,h3,h4,h5,h6) *', {
+            'font-family': token('heading-font', FONTS[options['heading_font']]),
+        })
+    sizes = options.get('heading_sizes', {})
+    for level in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6'):
+        if level in sizes:
+            add(f'body {level}', {'font-size': token(f'{level}-size', f'{sizes[level]}px')})
+    if 'section_padding' in options:
+        add('body section', {'padding-block': token('section-padding', f"{options['section_padding']}px")})
+    if 'gap' in options:
+        add('body :is(main,section,article,.card,.cards,.grid)', {'gap': token('gap', f"{options['gap']}px")})
+    if 'radius' in options:
+        add(f'body :is(input,textarea,select,img,.card), {buttons}', {
+            'border-radius': token('radius', f"{options['radius']}px"),
+        })
+    if 'shadow' in options:
+        add(f'body :is(.card,article), {buttons}', {'box-shadow': token('shadow', SHADOWS[options['shadow']])})
+    if 'accent' in options or 'button_style' in options:
+        color = options.get('accent', '#168269')
+        accent = token('accent', color)
+        if 'accent' in options:
+            add('body a', {'color': accent})
+        if options.get('button_style') == 'outline':
+            add(buttons, {'background': 'transparent', 'color': accent, 'border': f'1px solid {accent}'})
+        else:
+            add(buttons, {'background': accent, 'color': accent_ink(color), 'border-color': accent})
+    if not rules:
+        return ''
+    variables = [f'  {key}: {value};' for key, value in tokens.items()]
+    css = '\n'.join([':root {', *variables, '}', *rules])
+    return f'<style {PROJECT_STYLE_MARKER}="1">\n{css}\n</style>'
+
+
+def apply_project_styles(files, design):
+    if PROJECT_STYLES not in design:
+        return files
+    block = project_style_block(design[PROJECT_STYLES])
+    result = dict(files)
+    for page, source in files.items():
+        if not page.lower().endswith(('.html', '.htm')) or (not block and PROJECT_STYLE_MARKER not in source):
+            continue
+        doc = Document(source)
+        owned = [node for node in doc.nodes if node['tag'] == 'style' and node['close_end'] is not None
+                 and dict(node['attrs']).get(PROJECT_STYLE_MARKER) == '1']
+        if owned:
+            changes = [(node['start'], node['close_end'], block if index == 0 else '')
+                       for index, node in enumerate(owned)]
+        else:
+            position = next((node['end'] for node in doc.nodes
+                             if node['tag'] == 'body' and node['end'] is not None), len(source))
+            changes = [(position, position, block)]
+        result[page] = patches(source, changes)
+    return result

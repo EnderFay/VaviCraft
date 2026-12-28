@@ -92,11 +92,12 @@ class EditorUpgradeTests(unittest.TestCase):
         self.assertIn('<footer>',page)
 
     def test_audit_reports_accessibility_hints_and_ignores_labelled_controls(self):
-        html = '''<body style="background:#fff;color:#ddd"><p>Проверьте контраст</p>
+        html = '''<html lang="ru"><head><title>Проверка</title><meta name="description" content="Проверка"></head>
+        <body style="background:#fff;color:#ddd"><p>Проверьте контраст</p>
         <img src="poster.png"><img src="poster.png" alt="">
         <button><svg></svg></button><button aria-label="Закрыть"><svg></svg></button>
         <span hidden id="label">Выбрать</span><button aria-labelledby="label"><svg></svg></button>
-        <div hidden><img src="poster.png"><button></button></div></body>'''
+        <div hidden><img src="poster.png"><button></button></div></body></html>'''
         result = check_site({'index.html':html}, {'poster.png':None})
         self.assertEqual([issue['kind'] for issue in result['issues']],['low_contrast','missing_alt','unnamed_button'])
         self.assertTrue(all(isinstance(issue['node_id'],int) for issue in result['issues']))

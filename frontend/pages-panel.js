@@ -100,7 +100,7 @@ const pagesPanel = {
       visualEditor.hash = visualEditor.search = '';
       visualEditor.scroll = {x:0,y:0};
       renderProject(result.project);
-      notify(action === 'rename' ? `Страница переименована. Обновлено входящих ссылок: ${result.updated_links}.` : 'Страницы сохранены. Действие можно отменить.');
+      if(action === 'rename' && result.updated_links)notify(`Обновлено входящих ссылок: ${result.updated_links}.`);
     } catch (error) { $('pages-status').textContent = error.message; }
     finally { setBusy(false); }
   },

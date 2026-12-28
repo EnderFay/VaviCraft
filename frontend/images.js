@@ -43,6 +43,14 @@ const projectImages={
             catch(_){path.value=text;path.focus();path.select();notify('Выделено для копирования: нажмите Ctrl+C');}
           });actions.append(button);
         }
+        if(!this.target && !previewVersion && typeof pulse!=='undefined'){
+          const mention=document.createElement('button');
+          mention.type='button';mention.className='button image-change-action image-mention';
+          mention.textContent='В чат';mention.title='Добавить путь к изображению в запрос';
+          mention.disabled=busy||projectIsLocked();
+          mention.onclick=()=>pulse.mentionImage(item.path,image.src);
+          actions.append(mention);
+        }
         if(this.target){
           const choose=document.createElement('button');choose.type='button';choose.className='button image-change-action';choose.textContent='Использовать';
           choose.addEventListener('click',()=>this.choose(item.path));actions.append(choose);
@@ -64,17 +72,13 @@ const projectImages={
   },
   error(message){this.el('image-error').textContent=message;this.el('image-error').hidden=false;},
   async choose(path){
-    if(visualEditor.guardDrafts?.())return;
     const target=this.target;
     if(busy||projectIsLocked()||previewVersion||!target)return;
     if(codeEditor.changed().length){this.error('Сначала сохраните или отмените черновики кода.');return;}
     if(target.projectId!==currentProject?.id||target.versionId!==currentProject?.version?.id){this.error('Версия изменилась. Выберите элемент на странице заново.');return;}
-    setBusy(true,'Заменяем изображение…');
-    try{
-      const project=await api(`/api/projects/${target.projectId}/elements`,{method:'POST',body:JSON.stringify({base_version_id:target.versionId,page:target.page,node_id:target.nodeId,image_path:path})});
-      this.el('images-dialog').close();renderProject(project);notify('Изображение заменено. Правку можно отменить.');
-    }catch(error){await refreshCurrentAfterError(target.projectId);this.error(error.message);}
-    finally{setBusy(false);await loadProjects();}
+    const error=visualEditor.stageImage(target,path);
+    if(error)this.error(error);
+    else this.el('images-dialog').close();
   },
   async remove(path){
     if(visualEditor.guardDrafts?.())return;
@@ -99,7 +103,7 @@ const projectImages={
       const encoded=await readImage(file);
       const data=await api(`/api/projects/${projectId}/images`,{method:'POST',body:JSON.stringify({base_version_id:versionId,name:file.name,content:encoded})});
       if(this.target?.versionId===versionId)this.target.versionId=data.project.version.id;
-      renderProject(data.project);notify(this.target?'Изображение добавлено. Нажмите «Использовать».':'Изображение добавлено. Скопируйте путь или HTML-вставку.');
+      renderProject(data.project);notify(this.target?'Изображение добавлено. Нажмите «Использовать».':'Изображение добавлено. Добавьте путь в чат или скопируйте HTML-вставку.');
     }catch(error){await refreshCurrentAfterError(projectId);this.error(error.message);}
     finally{setBusy(false);await loadProjects();}
   },

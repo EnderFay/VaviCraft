@@ -147,7 +147,6 @@ const quickInsert = {
       const project = await api(`/api/projects/${context.projectId}/structure`,{method:'POST',body:JSON.stringify(payload)});
       $('insert-dialog').close();
       renderProject(project);
-      notify('Вставлено на страницу. Правку можно отменить.');
     } catch (error) {
       this.status(error.message);
       if (error.status===409 || error.status===503) await refreshCurrentAfterError(context.projectId);

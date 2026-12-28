@@ -59,15 +59,12 @@ def check_page_management(driver, result):
         checks['common header and footer are applied and links rebased']=html.includes('<header>') && html.includes('<footer>') && html.includes('href="../index.html"');
 
         await pageAction('delete',renamed);
+        const afterDelete=currentProject.version.id;
         checks['deletion removes the selected page']=!Object.hasOwn((await getFiles()).files,renamed);
-        await versionTools.undo();
-        await versionTools.undo();
-        checks['two undo steps restore the page and remove the copied header']=Object.hasOwn((await getFiles()).files,renamed) && !(await getFiles()).files[copy].includes('<header>');
-        $('redo-visual').click();
-        await until(()=>!busy);
-        $('redo-visual').click();
-        await until(()=>!busy);
-        checks['two redo steps reapply the shared markup and deletion']=!Object.hasOwn((await getFiles()).files,renamed) && (await getFiles()).files[copy].includes('<header>');
+        await restoreVersion(beforeShared);
+        checks['older version has the page and no copied header']=Object.hasOwn((await getFiles()).files,renamed) && !(await getFiles()).files[copy].includes('<header>');
+        await restoreVersion(afterDelete);
+        checks['newer version has the shared markup and deletion']=!Object.hasOwn((await getFiles()).files,renamed) && (await getFiles()).files[copy].includes('<header>');
 
         $('check-site').click();
         await until(()=>$('site-check-list').textContent.includes(renamed+'#bio'));

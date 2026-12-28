@@ -17,6 +17,7 @@ from app.main import app
 from app.api import projects
 from app.api.auth import COOKIE_NAME
 from app.services.ai_engine import GeneratedProject
+from app.services import project_resources
 from fastapi.responses import HTMLResponse
 
 
@@ -40,9 +41,11 @@ main{padding:56px 32px}small{font-size:9px;letter-spacing:2px;color:#65785d}h1{f
 data=GeneratedProject(project_name='Nord — студия интерьеров',files={'index.html':source,'second.html':source.replace('Пространство,','Наша студия,'),'styles.css':'/* Общие стили проекта */\nbody { margin: 0; }'})
 save_to_disk=projects.ai_engine.save_project_to_disk
 projects.ai_engine.save_project_to_disk=lambda project:save_to_disk(project,str(ROOT/'versions'))
+project_resources.PROJECTS_ROOT=ROOT/'versions'
 deployment={'url':'http://localhost:8001','port':8001,'container_id':'offline-fixture'}
 projects.docker_orchestrator.start_container=lambda *args,**kwargs:deployment
 projects.docker_orchestrator.ensure_container=lambda *args,**kwargs:deployment
+projects.docker_orchestrator.remove_project=lambda *args,**kwargs:None
 async def no_generation(*args,**kwargs):
     raise AssertionError('UI fixture must not invoke AI')
 projects.ai_engine.generate_code=no_generation
@@ -62,7 +65,10 @@ def qa(case: str = ''):
     script=(Path(__file__).with_name('redesign_qa_bootstrap.js')).read_text(encoding='utf-8').replace('__PROJECT_ID__',fixture_id)
     page=page.replace('</body>','<script>'+script+'</script></body>')
     response=HTMLResponse(page)
-    response.set_cookie(COOKIE_NAME,storage.create_session(actor['id']),httponly=True,samesite='strict',path='/api')
+    if case=='pulse-guest':
+        response.delete_cookie(COOKIE_NAME,path='/api')
+    else:
+        response.set_cookie(COOKIE_NAME,storage.create_session(actor['id']),httponly=True,samesite='strict',path='/api')
     return response
 
 if __name__=='__main__':

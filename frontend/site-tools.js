@@ -1,10 +1,19 @@
+const reportFixFields = {
+  alt: {button:'Добавить alt', label:'Описание картинки', limit:300},
+  link: {button:'Заменить ссылку', label:'Новая страница'},
+  title: {button:'Изменить заголовок', label:'Заголовок страницы', limit:200, metadata:true},
+  description: {button:'Добавить описание', label:'Описание страницы', limit:500, metadata:true},
+};
+
 const siteTools = {
   outline: [],
   ready: false,
   selectedNode: null,
+  selectedNodes: new Set(),
   paletteContext: null,
   deleteTarget: null,
-  reportRequest: 0,
+  reportController: null,
+  lastReportFix: null,
   issueTarget: null,
   draggedNode: null,
   moveTargets: {},
@@ -13,11 +22,16 @@ const siteTools = {
     const version = currentProject?.version;
     $('check-site').disabled = busy || !version;
     $('site-palette').disabled = busy || projectIsLocked() || !version || !!previewVersion;
+    $('project-styles-open').disabled = $('site-palette').disabled;
     $('import-project').disabled = busy;
     $('element-tree').disabled = busy || !visualEditor.context?.editable || !visualEditor.context?.url;
     $('palette-save').disabled = busy || !this.paletteContext;
     $('import-save').disabled = busy;
     $('element-move').disabled = busy || projectIsLocked();
+    const undo = $('site-check-undo');
+    undo.hidden = !!previewVersion || !this.lastReportFix || this.lastReportFix.projectId !== currentProject?.id ||
+      this.lastReportFix.versionId !== version?.id;
+    undo.disabled = busy || projectIsLocked();
   },
 
   resetOutline(close) {
@@ -25,6 +39,9 @@ const siteTools = {
     this.draggedNode = null;
     this.issueTarget = null;
     this.selectedNode = null;
+    this.selectedNodes.clear();
+    $('outline-multiple').setAttribute('aria-pressed','false');
+    $('outline-selection').textContent='';
     this.moveTargets = {};
     $('element-move').hidden = true;
     $('element-move-dialog').close();
@@ -43,13 +60,21 @@ const siteTools = {
     this.selectIssueNode();
   },
 
-  markSelection(nodeId) {
+  markSelection(nodeId,nodeIds) {
     if (this.issueTarget?.node_id === nodeId) this.issueTarget = null;
+    const previous=this.selectedNodes.size===1?this.selectedNode:null;
     this.selectedNode = nodeId;
-    for (const button of $('outline-list').querySelectorAll('button')) {
-      button.setAttribute('aria-current', String(Number(button.dataset.node) === nodeId));
-    }
-    this.loadMoveTargets(nodeId);
+    this.selectedNodes=new Set(nodeIds);
+    for (const button of $('outline-list').querySelectorAll('button')) this.markOutlineButton(button);
+    $('outline-selection').textContent=nodeIds.length?`Выбрано: ${nodeIds.length}`:'';
+    const movable=nodeIds.length===1?nodeId:null;
+    if(previous!==movable)this.loadMoveTargets(movable);
+  },
+
+  markOutlineButton(button) {
+    const id=Number(button.dataset.node);
+    button.setAttribute('aria-current',String(id===this.selectedNode));
+    button.setAttribute('aria-pressed',String(this.selectedNodes.has(id)));
   },
 
   closeOutline() {
@@ -114,12 +139,13 @@ const siteTools = {
         this.moveBlock(dragged.id,node.id,side(event));
       });
       button.textContent = '<' + node.tag + '>' + (node.name ? ' #' + node.name : '') + (node.text ? ' · ' + node.text : '');
-      button.setAttribute('aria-current', String(node.id === this.selectedNode));
-      button.addEventListener('click', () => {
+      this.markOutlineButton(button);
+      button.addEventListener('click', event => {
         if (busy || !this.ready || !visualEditor.channel) return;
-        if (node.id === visualEditor.selection?.node_id && !$('element-panel').hidden) return;
-        $('site-frame').contentWindow.postMessage({vavicraft:visualEditor.channel,type:'select-node',node_id:node.id}, '*');
-        if ($('outline-panel').parentElement.clientWidth <= 620) this.closeOutline();
+        const toggle=event.ctrlKey||event.metaKey||$('outline-multiple').getAttribute('aria-pressed')==='true';
+        if (!toggle&&node.id === visualEditor.selection?.node_id && !$('element-panel').hidden) return;
+        $('site-frame').contentWindow.postMessage({vavicraft:visualEditor.channel,type:'select-node',node_id:node.id,toggle}, '*');
+        if (!toggle&&$('outline-panel').parentElement.clientWidth <= 620) this.closeOutline();
       });
       row.append(button);
       list.append(row);
@@ -137,7 +163,7 @@ const siteTools = {
     const page=encodeURIComponent(visualEditor.page);
     try{
       const targets=await api(`/api/projects/${projectId}/move-targets?version_id=${versionId}&page=${page}&node_id=${nodeId}`);
-      if(channel!==visualEditor.channel||nodeId!==this.selectedNode)return;
+      if(channel!==visualEditor.channel||nodeId!==this.selectedNode||this.selectedNodes.size!==1)return;
       this.moveTargets=targets;
       $('element-move').hidden=!Object.keys(targets).length;
     }catch(error){
@@ -178,7 +204,6 @@ const siteTools = {
         base_version_id:context.versionId,page,node_id:sourceId,target_id:targetId,position,action:'move',
       })});
       renderProject(project);
-      if(project.version.id!==context.versionId)notify('Блок перемещён. Действие можно отменить.');
     }catch(error){notify(error.message);await refreshCurrentAfterError(context.projectId);}
     finally{setBusy(false);}
   },
@@ -187,45 +212,56 @@ const siteTools = {
     const project = currentProject;
     if (busy || !project?.version) return;
     const version = previewVersion?.id || project.version.id;
-    const request = ++this.reportRequest;
+    this.reportController?.abort();
+    const controller = new AbortController();
+    this.reportController = controller;
+    const {signal} = controller;
     $('preview-more').open = false;
     if(!$('site-check-dialog').open)$('site-check-dialog').showModal();
+    siteReadiness.resetReport();
     $('site-check-list').replaceChildren();
     $('site-check-status').textContent = 'Проверяем сохранённую версию…';
     $('site-check-download').disabled = true;
     try {
-      const result = await api(`/api/projects/${project.id}/check?version_id=${version}`);
-      if (request !== this.reportRequest || !$('site-check-dialog').open) return;
+      const result = await api(`/api/projects/${project.id}/check?version_id=${version}&include_pages=true`, {signal});
+      if (signal.aborted || !$('site-check-dialog').open) return;
       $('site-check-status').textContent = result.total
         ? `Замечаний: ${result.total}${result.total > result.issues.length ? '. Показаны первые ' + result.issues.length : ''}.`
         : 'В проверенных категориях замечаний нет.';
-      for (const item of result.issues) {
-        const issue = document.createElement('li');
-        const file = document.createElement('strong');
-        file.textContent = item.file + (item.line ? ' · строка ' + item.line : '');
-        const detail = document.createElement('span');
-        detail.textContent = item.value + ' · ' + item.message;
-        const open = document.createElement('button');
-        open.type = 'button';
-        open.className = 'button';
-        open.textContent = 'Открыть';
-        open.addEventListener('click', () => this.openIssue(item, project.id, version));
-        issue.append(file, detail, open);
-        if(item.fix&&!previewVersion&&version===project.version.id){
-          const fix=document.createElement('button');
-          fix.className='button';
-          fix.type='button';
-          fix.textContent=item.fix==='alt'?'Добавить alt':'Заменить ссылку';
-          fix.addEventListener('click',()=>this.fixForm(issue,fix,item,project.id,version));
-          issue.append(fix);
-        }
-        $('site-check-list').append(issue);
-      }
+      $('site-check-list').replaceChildren(...result.issues.map(item=>this.issueRow(item,project.id,version)));
+      $('site-check-download').disabled = false;
+      await siteReadiness.check(project.id, version, result.pages, signal);
     } catch(error) {
-      if (request === this.reportRequest) $('site-check-status').textContent = error.message;
+      if (!signal.aborted) {
+        $('site-check-status').textContent = error.message;
+        $('site-check-mobile-status').textContent = 'Не удалось подготовить проверку страниц.';
+      }
     } finally {
-      if (request === this.reportRequest) $('site-check-download').disabled = false;
+      if (!signal.aborted) $('site-check-download').disabled = false;
     }
+  },
+
+  issueRow(item, projectId, versionId) {
+    const issue = document.createElement('li');
+    const file = document.createElement('strong');
+    file.textContent = item.file + (item.line ? ' · строка ' + item.line : '');
+    const detail = document.createElement('span');
+    detail.textContent = item.value ? item.value + ' · ' + item.message : item.message;
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'button';
+    open.textContent = 'Открыть';
+    open.addEventListener('click', () => this.openIssue(item, projectId, versionId));
+    issue.append(file, detail, open);
+    if(reportFixFields[item.fix]&&!previewVersion&&versionId===currentProject?.version?.id){
+      const fix=document.createElement('button');
+      fix.className='button';
+      fix.type='button';
+      fix.textContent=reportFixFields[item.fix].button;
+      fix.addEventListener('click',()=>this.fixForm(issue,fix,item,projectId,versionId));
+      issue.append(fix);
+    }
+    return issue;
   },
 
   async fixForm(row,button,item,projectId,versionId){
@@ -235,10 +271,12 @@ const siteTools = {
     const label=document.createElement('label');
     const status=document.createElement('span');
     status.setAttribute('role','status');
-    const field=document.createElement(item.fix==='alt'?'input':'select');
-    label.textContent=item.fix==='alt'?'Описание картинки':'Новая страница';
+    const fix=reportFixFields[item.fix];
+    const field=document.createElement(item.fix==='link'?'select':'input');
+    label.textContent=fix.label;
+    if(fix.limit)field.maxLength=fix.limit;
+    if(fix.metadata)field.required=true;
     if(item.fix==='alt'){
-      field.maxLength=300;
       field.placeholder='Оставьте пустым для декоративной картинки';
     }
     label.append(field);
@@ -259,12 +297,17 @@ const siteTools = {
         status.textContent='Сохраните или отмените текущие правки.';
         return;
       }
+      const value=fix.metadata?field.value.trim():field.value;
+      if(fix.metadata&&!value){status.textContent='Введите текст.';field.focus();return;}
       setBusy(true,'Исправляем замечание…');
       let saved=false;
       try{
-        const project=await api(`/api/projects/${projectId}/check/fix`,{method:'POST',body:JSON.stringify({
-          base_version_id:versionId,page:item.file,node_id:item.node_id,kind:item.fix,value:field.value,
+        const path=fix.metadata?'metadata':'check/fix';
+        const changes=fix.metadata?{[item.fix]:value}:{node_id:item.node_id,kind:item.fix,value};
+        const project=await api(`/api/projects/${projectId}/${path}`,{method:'POST',body:JSON.stringify({
+          base_version_id:versionId,page:item.file,...changes,
         })});
+        this.lastReportFix={projectId,versionId:project.version.id};
         renderProject(project);
         saved=true;
       }catch(error){status.textContent=error.message;}
@@ -284,6 +327,28 @@ const siteTools = {
     field.focus();
   },
 
+  async undoReportFix() {
+    const fix=this.lastReportFix;
+    if(!fix||busy||previewVersion||projectIsLocked()||fix.projectId!==currentProject?.id||
+      fix.versionId!==currentProject.version?.id)return;
+    if(codeEditor.changed().length||visualEditor.hasDrafts()){
+      $('site-check-status').textContent='Сохраните или отмените текущие правки.';
+      return;
+    }
+    setBusy(true,'Отменяем исправление…');
+    let restored=false;
+    try {
+      const project=await api(`/api/projects/${fix.projectId}/undo-visual`,{method:'POST',
+        body:JSON.stringify({base_version_id:fix.versionId})});
+      this.lastReportFix=null;
+      renderProject(project);
+      restored=true;
+    } catch(error) {
+      $('site-check-status').textContent=error.message;
+    } finally {setBusy(false);}
+    if(restored)await this.check();
+  },
+
   async openIssue(item, projectId, versionId) {
     if (busy || currentProject?.id !== projectId || (previewVersion?.id || currentProject.version?.id) !== versionId) return;
     if (visualEditor.hasDrafts()) {
@@ -292,7 +357,15 @@ const siteTools = {
     }
     $('site-check-dialog').close();
     const context = visualEditor.context;
-    if (!Number.isInteger(item.node_id) || !context?.editable || !context.url || !visualEditor.pages.some(page => page.path === item.file)) {
+    const pageAvailable = context?.url && visualEditor.pages.some(page => page.path === item.file);
+    if (pageAvailable && (item.kind === 'preview_overflow' || item.kind === 'preview_js')) {
+      selectTab('site');
+      visualEditor.mode = 'test';
+      if (item.kind === 'preview_overflow') previewSize.set(previewSize.presets.mobile);
+      await visualEditor.go(item.file);
+      return;
+    }
+    if (!Number.isInteger(item.node_id) || !context?.editable || !pageAvailable) {
       selectTab('files', item);
       return;
     }
@@ -320,20 +393,30 @@ const siteTools = {
     selectTab('files', item);
   },
 
-  async openPalette() {
+  async openPalette(projectWide=false) {
     if (busy || $('site-palette').disabled) return;
     const project = currentProject;
-    const context = {projectId:project.id, versionId:project.version.id};
+    const context = {projectId:project.id, versionId:project.version.id, projectWide};
+    const title = projectWide?'Общие стили проекта':'Палитра страниц';
+    $('palette-title').textContent=title;
+    $('palette-description').textContent=projectWide
+      ? 'Настройки действуют на всех страницах проекта. Пустые поля оставляют оформление сайта.'
+      : 'Выберите страницы и задайте их цвета и шрифт.';
+    $('palette-cancel').setAttribute('aria-label',`Закрыть: ${title}`);
+    $('palette-save').textContent=projectWide?'Сохранить стили':'Применить палитру';
+    $('palette-page-fields').hidden=projectWide;
+    $('project-style-fields').hidden=!projectWide;
+    $('project-style-fields').disabled=!projectWide;
     $('project-more').open = false;
     $('palette-dialog').showModal();
-    $('palette-status').textContent = 'Загружаем страницы…';
+    $('palette-status').textContent = projectWide?'':'Загружаем страницы…';
     $('palette-form').hidden = true;
     try {
-      const data = await api(`/api/projects/${context.projectId}/palette?version_id=${context.versionId}`);
+      const pages=projectWide?[]:(await api(`/api/projects/${context.projectId}/palette?version_id=${context.versionId}`)).pages;
       if (!$('palette-dialog').open || currentProject?.version?.id !== context.versionId) return;
-      const initial = data.pages.find(page => page.path === visualEditor.page)?.palette || {};
+      const initial=(projectWide?project.version.design?._project_styles:pages.find(page=>page.path===visualEditor.page)?.palette)||{};
       $('palette-pages').replaceChildren();
-      for (const page of data.pages) {
+      for (const page of pages) {
         const label = document.createElement('label');
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
@@ -347,6 +430,14 @@ const siteTools = {
         $('palette-'+key).value = initial[key] || fallback;
       }
       $('palette-font').value = initial.font || '';
+      if(projectWide){
+        for(const field of $('project-style-fields').querySelectorAll('[data-project-style]')){
+          field.value=initial[field.dataset.projectStyle]??'';
+        }
+        for(const field of $('project-style-fields').querySelectorAll('[data-heading-size]')){
+          field.value=initial.heading_sizes?.[field.dataset.headingSize]??'';
+        }
+      }
       this.paletteContext = context;
       $('palette-form').hidden = false;
       $('palette-status').textContent = '';
@@ -358,25 +449,41 @@ const siteTools = {
     event.preventDefault();
     const context = this.paletteContext;
     if (busy || !context) return;
+    if(currentProject?.id!==context.projectId||currentProject.version?.id!==context.versionId){
+      $('palette-status').textContent='Версия изменилась. Откройте настройки заново.';
+      return;
+    }
     if (codeEditor.changed().length || visualEditor.hasDrafts()) {
-      $('palette-status').textContent = 'Сохраните или отмените текущие правки перед изменением палитры.';
+      $('palette-status').textContent = 'Сохраните или отмените текущие правки перед изменением оформления.';
       return;
     }
     const pages = [...$('palette-pages').querySelectorAll('input:checked')].map(input => input.value);
-    if (!pages.length) {
+    if (!context.projectWide && !pages.length) {
       $('palette-status').textContent = 'Выберите хотя бы одну страницу.';
       return;
     }
-    const payload = {base_version_id:context.versionId, pages, font:$('palette-font').value || null};
+    const payload = {base_version_id:context.versionId, font:$('palette-font').value || null};
+    if(context.projectWide){
+      for(const field of $('project-style-fields').querySelectorAll('[data-project-style]')){
+        if(field.value!=='')payload[field.dataset.projectStyle]=field.type==='number'?field.valueAsNumber:field.value;
+      }
+      payload.heading_sizes={};
+      for(const field of $('project-style-fields').querySelectorAll('[data-heading-size]')){
+        if(field.value!=='')payload.heading_sizes[field.dataset.headingSize]=field.valueAsNumber;
+      }
+    }else{
+      payload.pages=pages;
+    }
     for (const key of ['background','text','accent']) {
       if ($('palette-'+key+'-enabled').checked) payload[key] = $('palette-'+key).value;
     }
-    setBusy(true, 'Сохраняем палитру…');
+    const endpoint=context.projectWide?'project-styles':'palette';
+    setBusy(true, 'Сохраняем оформление…');
     try {
-      const project = await api(`/api/projects/${context.projectId}/palette`, {method:'POST',body:JSON.stringify(payload)});
+      const project = await api(`/api/projects/${context.projectId}/${endpoint}`, {method:'POST',body:JSON.stringify(payload)});
       $('palette-dialog').close();
       renderProject(project);
-      notify('Палитра применена к выбранным страницам.');
+      notify(context.projectWide?'Общие стили проекта сохранены.':'Палитра применена к выбранным страницам.');
     } catch(error) {
       $('palette-status').textContent = error.message;
       await refreshCurrentAfterError(context.projectId);
@@ -433,6 +540,10 @@ const siteTools = {
       }
     });
     $('outline-close').addEventListener('click', () => this.closeOutline());
+    $('outline-multiple').addEventListener('click',event=>{
+      const button=event.currentTarget;
+      button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed')!=='true'));
+    });
     $('outline-filter').addEventListener('input', () => this.renderOutline());
     $('element-delete').addEventListener('click', () => {
       const selected = visualEditor.selection;
@@ -451,12 +562,18 @@ const siteTools = {
     });
     $('element-delete-dialog').addEventListener('close', () => { this.deleteTarget = null; });
     $('check-site').addEventListener('click', () => this.check());
-    $('site-check-dialog').addEventListener('close', () => { this.reportRequest++; });
+    $('site-check-undo').addEventListener('click', () => this.undoReportFix());
+    $('site-check-dialog').addEventListener('close', () => {
+      if ($('site-check-dialog').open) return;
+      this.reportController?.abort();
+      this.reportController = null;
+    });
     $('site-check-download').addEventListener('click', () => {
       $('site-check-dialog').close();
       $('download-site').click();
     });
     $('site-palette').addEventListener('click', () => this.openPalette());
+    $('project-styles-open').addEventListener('click', () => this.openPalette(true));
     $('palette-dialog').addEventListener('close', () => { this.paletteContext = null; });
     $('palette-form').addEventListener('submit', event => this.savePalette(event));
     for (const key of ['background','text','accent']) {

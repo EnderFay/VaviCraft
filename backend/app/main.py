@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 from app import storage
 from app.api.auth import router as auth_router
+from app.api.submissions import router as submissions_router
 from app.api.projects import router as projects_router, execute_generation_job
 from app.services.jobs import GenerationWorker
 from fastapi.responses import RedirectResponse
@@ -41,6 +42,7 @@ async def validation_error(request, error):
 # Подключаем наш промт-роутер
 app.include_router(projects_router)
 app.include_router(auth_router)
+app.include_router(submissions_router)
 # Windows may register .js as text/plain. Serve scripts with an explicit web MIME type.
 mimetypes.add_type('text/javascript', '.js')
 mimetypes.add_type('text/css', '.css')

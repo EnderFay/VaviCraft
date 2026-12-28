@@ -14,6 +14,8 @@ def body_limit(path: str) -> int:
         return 700_000 if path == '/api/auth/me' else 16_384
     if path.endswith('/source'):
         return 12_500_000  # 2 MB of source with JSON escaping
+    if path.startswith('/api/projects/') and path.endswith('/discuss'):
+        return 7_000_000  # up to 5 MB of images in base64 plus the question
     if path.endswith(('/images', '/structure')):
         return 7_000_000  # one 5 MB base64 upload plus metadata
     if path.endswith(('/elements/batch', '/elements/preview')):

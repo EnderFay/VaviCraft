@@ -18,7 +18,7 @@ function setup(mode){
     contains(node){return this===node||this.children.includes(node);}
   }
   const document={readyState:'complete',body:new Element('body'),createElement:tag=>{const node=new Element(tag);created.push(node);return node;},addEventListener:(name,handler)=>documentEvents[name]=handler,getElementById:()=>null};
-  const context=vm.createContext({document,window:{addEventListener:(name,handler)=>windowEvents[name]=handler,scrollTo(){}},parent:{postMessage:message=>messages.push(message)},URL,innerWidth:900,innerHeight:700,scrollX:0,scrollY:0,getComputedStyle:()=>({backgroundColor:'rgb(255, 255, 255)',color:'rgb(0, 0, 0)',borderRadius:'4px',fontSize:'16px'})});
+  const context=vm.createContext({document,window:{addEventListener:(name,handler)=>windowEvents[name]=handler,scrollTo(){}},parent:{postMessage:message=>messages.push(message)},URL,innerWidth:900,innerHeight:700,scrollX:0,scrollY:0,requestAnimationFrame:()=>1,getComputedStyle:()=>({backgroundColor:'rgb(255, 255, 255)',color:'rgb(0, 0, 0)',borderRadius:'4px',fontSize:'16px'})});
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../editor.js'),'utf8'),context);
   vm.runInContext(`vaviPreviewBridge(${JSON.stringify({mode,channel:'test-channel',page:'index.html',pageUrl:'http://localhost:45678/index.html',pages:['index.html','pages/other.html']})})`,context);
   const event=target=>({target,preventDefault(){this.prevented=true;},stopImmediatePropagation(){this.stopped=true;},stopPropagation(){},composedPath:()=>[target]});

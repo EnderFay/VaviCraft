@@ -35,6 +35,7 @@ const templateGallery = {
     try {
       this.templates = await api('/api/templates');
       this.render();
+      if(typeof pulse!=='undefined')pulse.gallery();
       $('gallery-status').textContent = '';
     } catch {
       $('gallery-status').textContent = 'Не удалось загрузить шаблоны. Проверьте подключение к серверу.';
@@ -55,7 +56,7 @@ const templateGallery = {
   show() {
     $('template-create').textContent = user ? 'Создать проект' : 'Войти и продолжить';
     $('template-status').textContent = '';
-    $('template-dialog').showModal();
+    if(!$('template-dialog').open)$('template-dialog').showModal();
   },
 
   setPhone(phone) {
@@ -84,7 +85,7 @@ const templateGallery = {
       return;
     }
     this.saving = true;
-    $('template-create').disabled = $('template-close').disabled = $('template-name').disabled = true;
+    $('template-prev').disabled = $('template-next').disabled = $('template-create').disabled = $('template-close').disabled = $('template-name').disabled = true;
     status.textContent = 'Сохраняем первую версию…';
     setBusy(true, 'Создаём проект…');
     try {
@@ -106,12 +107,13 @@ const templateGallery = {
       return;
     } finally {
       this.saving = false;
-      $('template-create').disabled = $('template-close').disabled = $('template-name').disabled = false;
+      $('template-prev').disabled = $('template-next').disabled = $('template-create').disabled = $('template-close').disabled = $('template-name').disabled = false;
       setBusy(false);
     }
     // Deployment is separate: the saved project is available even if Docker is offline.
     await projectAction('deploy', 'Открываем проект…');
     if (siteUrl) {
+      if (innerWidth <= 820 && typeof pulse!=='undefined') pulse.fold(true);
       visualEditor.setMode('edit');
       $('mode-edit').focus({preventScroll: true});
     }

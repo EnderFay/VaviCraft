@@ -9,7 +9,7 @@ const busyStatuses = new Set(['generating','starting','stopping','deleting','res
 let designVersionId=null;
 let designPage='index.html';
 let selectedModel = '';
-let selectedProvider = 'ollama';
+const selectedProvider = 'gigachat';
 let modelsLoading = false;
 let modelRequest = 0;
 const providerName = id => id === 'gigachat' ? 'GigaChat' : 'Ollama';
@@ -26,6 +26,36 @@ let fileRequest=0;
 let selectedFile='';
 let selectedLine=null;
 let renderedMessages='';
+const generationDiagnostics={
+  configuration:'Нужно настроить провайдера',
+  authorization:'Проверьте доступ к провайдеру',
+  balance:'Не хватает токенов',
+  limit:'Достигнут лимит провайдера',
+  connection:'Потеряна связь с провайдером',
+  timeout:'Провайдер не ответил вовремя',
+  unavailable:'Провайдер временно недоступен',
+  model:'Модель недоступна',
+  request:'Провайдер отклонил запрос',
+  response:'Провайдер вернул некорректный результат',
+  interrupted:'Генерация прервана'
+};
+let catalogFailure=null;
+let discussionMode=false;
+
+function discussionPreference(projectId, value) {
+  if(!user||!projectId)return false;
+  const key='vavicraft.discuss.'+JSON.stringify([user.id,projectId]);
+  try{
+    if(value!==undefined){
+      if(value)localStorage.setItem(key,'1');
+      else localStorage.removeItem(key);
+    }
+    return localStorage.getItem(key)==='1';
+  }catch{
+    return false;
+  }
+}
+
 const progressLabels={queued:'В очереди',validating:'Проверяем провайдера и модель',generating:'Генерируем код',saving:'Сохраняем файлы',deploying:'Запускаем сайт',ready:'Сайт готов',failed:'Ошибка генерации',interrupted:'Генерация прервана'};
 
 function notify(text) {
@@ -40,6 +70,7 @@ async function api(path, options = {}, responseType = 'json') {
     const detail = data.detail;
     const error = new Error(typeof detail === 'string' ? detail : detail?.message || 'Проверьте заполненные поля и повторите запрос.');
     error.status = response.status; error.projectId = detail?.project_id;
+    error.diagnostic = detail?.diagnostic;
     if (Array.isArray(detail)) {
       error.validation = detail;
       const fields = {
@@ -68,23 +99,44 @@ function rememberedProject() {
   try { return localStorage.getItem(`vavicraft.active.${user.id}`); } catch (_) { return null; }
 }
 function projectIsLocked() { return !!currentProject && busyStatuses.has(currentProject.status); }
-function updateSend() { $('send').disabled = busy || projectIsLocked() || !$('prompt').value.trim() || (user && (modelsLoading || !modelNames.includes(selectedModel))); }
-function addMessage(text, type = 'assistant') {
+function updateSend() {
+  if(typeof promptDraft!=='undefined')promptDraft.sync();
+  renderGenerationRecovery();
+  if(typeof elementAI!=='undefined')elementAI.sync();
+  if(typeof pulse!=='undefined')pulse.syncComposer();
+  syncChatMode();
+  if(typeof discussionImages!=='undefined')discussionImages.sync();
+  const attachmentsBlocked=typeof discussionImages!=='undefined'&&!discussionImages.canSend();
+  $('send').disabled = busy || projectIsLocked() || attachmentsBlocked || !$('prompt').value.trim() || (user && (modelsLoading || !modelNames.includes(selectedModel)));
+}
+function syncChatMode() {
+  const group=$('chat-modes');
+  if(!group)return;
+  group.hidden=!currentProject;
+  $('prompt-form').classList.toggle('is-discussion',discussionMode);
+  $('chat-create').setAttribute('aria-pressed',String(!discussionMode));
+  $('chat-discuss').setAttribute('aria-pressed',String(discussionMode));
+  $('chat-create').disabled=$('chat-discuss').disabled=busy||projectIsLocked();
+  if(discussionMode){
+    $('prompt').placeholder='Что хочешь обсудить о проекте?';
+    $('send').setAttribute('aria-label','Отправить вопрос');
+  }
+}
+function addMessage(text, type = 'assistant', kind = 'site') {
   const article = document.createElement('article'); article.className = `message ${type}`;
+  if(kind==='discussion')article.classList.add('discussion-message');
   const label = document.createElement('div'); label.className = 'message-label';
   const avatar = document.createElement('span'); avatar.className = 'small-avatar'; avatar.textContent = type === 'user' ? 'Вы' : '✦';
-  label.append(avatar, document.createTextNode(type === 'user' ? 'Вы' : 'VaviCraft'));
+  label.append(avatar, document.createTextNode(kind==='discussion'&&type==='assistant'?'VaviCraft · Обсуждение':type === 'user' ? 'Вы' : 'VaviCraft'));
   const body = document.createElement('div'); body.className = 'message-body'; body.textContent = text;
   article.append(label, body); $('messages').append(article); $('messages').scrollTop = $('messages').scrollHeight;
 }
-function setBusy(value,label='Выполняем запрос…') {
+function setBusy(value,label='Выполняем запрос…',showPreview=true) {
   busy=value; const locked=value||projectIsLocked(); updateSend();
   $('loading-label').textContent = label;
-  $('prompt').disabled=locked; $('loading-preview').hidden=!value || selectedTab==='files';
+  $('prompt').disabled=locked; $('loading-preview').hidden=!value || !showPreview || selectedTab==='files';
   $('refresh').disabled=value||!siteUrl;
-  $('model-select').disabled=locked||modelsLoading||!user||!modelNames.length;
-  $('provider-select').disabled=locked||!user;
-  ['new-project','drawer-new','logout','reload-models'].forEach(id => $(id).disabled=value||(id==='reload-models'&&!user));
+  ['new-project','drawer-new','logout'].forEach(id => $(id).disabled=value);
   $('deploy-site').disabled=locked; $('download-site').disabled=value||downloadBusy||!currentProject?.version;
   document.querySelectorAll('.project-item').forEach(button=>button.disabled=value);
   updateProjectControls();
@@ -109,6 +161,15 @@ function setPreview(deployment) {
       ? 'Проверьте Docker и нажмите «Запустить сайт». Файлы и скачивание ZIP доступны уже сейчас.'
       : 'Проверьте сообщение в чате и повторите запрос.';
   }
+  if($('preview-recovery')){
+    const recoverable = !siteUrl && !!currentProject?.version && (stopped || currentProject.status==='failed');
+    $('preview-recovery').hidden = !recoverable;
+    $('retry-deploy').textContent = stopped ? 'Запустить сайт' : 'Повторить запуск';
+    $('recover-zip').hidden = !recoverable;
+    if(!siteUrl && currentProject?.status==='failed' && currentProject.error){
+      $('empty-preview-description').textContent = currentProject.error;
+    }
+  }
   $('site-frame').hidden = !siteUrl; $('empty-preview').hidden = !!siteUrl;
   $('preview-canvas').classList.toggle('has-site', !!siteUrl);
   $('open-site').classList.toggle('disabled', !siteUrl); $('open-site').setAttribute('aria-disabled', String(!siteUrl));
@@ -122,13 +183,15 @@ function resetWorkspace() {
   visualEditor.clear();
   clearTimeout(pollTimer); clearTimeout(progressTimer); pollEpoch++; fileRequest++; renderedMessages=''; fileCache=null; filesLoadingKey=null; selectedFile='';
   $('file-content').textContent='Здесь появится код сохранённой версии сайта.'; $('file-list').replaceChildren(); $('file-name').textContent='Выберите файл'; $('file-size').textContent='';
-  currentProject = null; previewVersion = null;
-  ['rename-dialog','delete-dialog','versions-dialog','usage-dialog','design-dialog','metadata-dialog','shared-dialog','pages-dialog'].forEach(id => $(id).close());
+  currentProject = null; previewVersion = null; discussionMode=false;
+  if($('discussion-status'))$('discussion-status').textContent='';
+  if(typeof promptDraft!=='undefined')promptDraft.open(user?.id,null);
+  ['rename-dialog','delete-dialog','versions-dialog','usage-dialog','design-dialog','metadata-dialog','shared-dialog','pages-dialog','project-memory-dialog'].forEach(id => $(id)?.close());
   $('insert-dialog')?.close();
   designVersionId=null;
   selectTab('site');
   document.querySelectorAll('#messages > .message').forEach((node,index) => { if (index > 0) node.remove(); });
-  $('suggestions').hidden = false; $('project-heading').textContent = 'Какой сайт создаём?';
+  $('suggestions').hidden = false; $('project-heading').textContent = 'Что создадим сегодня?';
   $('welcome-message').hidden=false;
   $('messages').scrollTop = 0;
   $('project-heading').classList.remove('project-heading-active'); $('workspace-label').textContent = 'СОЗДАТЬ С ИИ';
@@ -136,48 +199,42 @@ function resetWorkspace() {
   setPreview(null); setBusy(false);
 }
 function renderAccount() {
+  if(!user){
+    catalogFailure=null;
+    if(typeof elementAI!=='undefined')elementAI.target=null;
+  }
+  if(typeof promptDraft!=='undefined')promptDraft.open(user?.id,currentProject?.id);
+  if(typeof pulse!=='undefined')pulse.account();
   if(typeof profileMenu!=='undefined')profileMenu.render();
   if (!user) {
-    modelRequest++; modelsLoading = false; selectedProvider = 'ollama';
-    $('provider-select').value = selectedProvider; $('provider-select').disabled = true; $('provider-note').hidden = true;
-    $('model-select').replaceChildren(new Option('Войдите для выбора модели', ''));
-    $('model-select').disabled = true; $('reload-models').disabled = true;
-    $('model-note').textContent = 'Войдите, чтобы сохранять сайты и переписку.';
+    modelRequest++; modelsLoading = false;
+    modelNames = []; selectedModel = '';
+    $('model-note').textContent = '';
     $('project-list').replaceChildren(); const text = document.createElement('p'); text.className = 'muted';
     text.textContent = 'Ваши проекты появятся здесь после входа в аккаунт.'; $('project-list').append(text);
   }
-  $('provider-select').disabled = busy || !user;
   updateSend();
-}
-function renderModelOptions(wanted) {
-  const select = $('model-select'); select.replaceChildren();
-  modelNames.forEach(name => select.add(new Option(name, name)));
-  selectedModel = modelNames.includes(wanted) ? wanted : modelNames[0] || '';
-  if (!modelNames.length) select.add(new Option('Нет доступных моделей', ''));
-  select.value = selectedModel; select.disabled = busy || projectIsLocked() || !user || !modelNames.length; updateSend();
 }
 async function loadModels(wanted = selectedModel) {
   if (!user) return;
   const owner = user.id;
-  const provider = selectedProvider;
   const requestId = ++modelRequest;
-  modelsLoading = true; modelNames = []; selectedModel = '';
-  $('model-select').replaceChildren(new Option('Загружаем модели…', ''));
-  $('model-select').disabled = true; $('reload-models').disabled = true; updateSend();
-  $('provider-note').hidden = provider !== 'gigachat';
+  modelsLoading = true; catalogFailure=null; modelNames = []; selectedModel = '';
+  $('model-note').textContent = 'Загружаем модели…';
+  updateSend();
   try {
-    const data = await api(`/api/models?provider=${encodeURIComponent(provider)}`);
+    const data = await api(`/api/models?provider=${selectedProvider}`);
     if (user?.id !== owner || requestId !== modelRequest) return;
-    modelNames = data.models; modelsLoading = false;
-    renderModelOptions(wanted || data.default_model);
-    $('model-note').textContent = data.is_demo ? 'Деморежим · создаётся шаблон без запроса к AI.' :
-      provider === 'gigachat' ? (modelNames.length ? 'Модели, доступные вашему ключу GigaChat.' : 'Нет доступных моделей. Проверьте доступ в личном кабинете GigaChat.') :
-      modelNames.length ? 'Модели, установленные в вашей Ollama.' : 'Загрузите модель через ollama pull, затем обновите список.';
+    modelNames = data.models;
+    const preferred = wanted || data.default_model;
+    selectedModel = modelNames.includes(preferred) ? preferred : modelNames[0] || '';
+    $('model-note').textContent = modelNames.length ? '' : 'Проверьте доступ к моделям в личном кабинете GigaChat.';
   } catch (error) {
     if (user?.id !== owner || requestId !== modelRequest) return;
-    modelsLoading = false; modelNames = []; renderModelOptions(''); $('model-note').textContent = error.message;
+    catalogFailure={kind:error.diagnostic,message:error.message};
+    $('model-note').textContent = error.message;
   } finally {
-    if (requestId === modelRequest) { modelsLoading = false; $('reload-models').disabled = busy || !user; updateSend(); }
+    if (requestId === modelRequest) { modelsLoading = false; updateSend(); }
   }
 }
 async function loadProjects() {
@@ -197,23 +254,30 @@ async function loadProjects() {
       button.append(title,description,meta,status); button.addEventListener('click', () => loadProject(project.id)); $('project-list').append(button);
     });
     if (typeof templateGallery !== 'undefined') templateGallery.filterProjects();
+    if (typeof pulse !== 'undefined') pulse.recent(data.projects);
   } catch (error) { notify(error.message); }
 }
-function renderProject(project) {
-  currentProject = project; previewVersion = null; rememberProject(project.id);
+function renderProjectMessages(project) {
   const messageKey=project.id+JSON.stringify(project.messages);
   if (messageKey!==renderedMessages) {
     document.querySelectorAll('#messages > .message').forEach((node,index) => { if (index > 0) node.remove(); });
-    project.messages.forEach(message => addMessage(message.content, message.role)); renderedMessages=messageKey;
-  } $('suggestions').hidden = project.messages.length > 0;
+    project.messages.forEach(message => addMessage(message.content, message.role, message.kind));
+    renderedMessages=messageKey;
+  }
+  $('suggestions').hidden=project.messages.length>0;
   $('welcome-message').hidden=project.messages.length>0;
+}
+function renderProject(project) {
+  if(currentProject?.id!==project.id){
+    discussionMode=discussionPreference(project.id);
+    if($('discussion-status'))$('discussion-status').textContent='';
+  }
+  if(typeof promptDraft!=='undefined')promptDraft.open(user?.id,project.id);
+  currentProject = project; previewVersion = null; rememberProject(project.id);
+  renderProjectMessages(project);
   $('project-heading').textContent = project.name; $('project-heading').classList.add('project-heading-active');
   $('workspace-label').textContent = 'СОХРАНЁННЫЙ ПРОЕКТ';
-  const provider = project.provider || 'ollama';
-  if (provider !== selectedProvider) {
-    selectedProvider = provider; $('provider-select').value = provider; loadModels(project.model);
-  } else if (modelNames.includes(project.model)) { selectedModel = project.model; $('model-select').value = selectedModel; }
-  $('provider-note').hidden = selectedProvider !== 'gigachat';
+  if (project.provider === selectedProvider && modelNames.includes(project.model)) selectedModel = project.model;
   $('deploy-site').hidden = !project.version;
   $('download-site').hidden = !project.version; $('download-site').disabled = busy || downloadBusy;
   setPreview(project.status === 'stopped' ? null : project.version?.deployment); updateProjectControls(); updateSend(); renderProgress();
@@ -237,10 +301,11 @@ async function watchProject(id,epoch=pollEpoch) {
 async function loadProject(id) {
   if (busy) { notify('Дождитесь завершения текущей операции'); return; }
   if (visualEditor.guardDrafts()) return;
+  if (typeof pulse!=='undefined' && pulse.confirmNavigation(()=>loadProject(id))) return;
   clearTimeout(pollTimer); pollEpoch++;
   $('project-drawer').close(); $('projects-toggle').setAttribute('aria-expanded','false'); setBusy(true,'Открываем проект…');
   try {
-    const project=await api(`/api/projects/${id}`); renderProject(project); $('prompt').value='';
+    const project=await api(`/api/projects/${id}`); renderProject(project); if(typeof promptDraft==='undefined')$('prompt').value='';
     if (busyStatuses.has(project.status)) { watchProject(id); return; }
     if (project.version && project.status!=='stopped') {
       try { renderProject(await api(`/api/projects/${id}/deploy`,{method:'POST'})); }
@@ -266,10 +331,13 @@ $('auth-form').addEventListener('submit', async event => {
   event.preventDefault(); $('auth-submit').disabled = true; $('auth-error').hidden = true;
   try {
     const data = await api(`/api/auth/${authMode}`, {method:'POST', body:JSON.stringify({email:$('auth-email').value, password:$('auth-password').value, ...(authMode === 'register' ? {name:$('auth-name').value} : {})})});
-    user = data.user; $('auth-password').value = ''; $('auth-dialog').close(); renderAccount();
+    const guestPrompt = $('prompt').value;
+    user = data.user;
+    if(typeof promptDraft!=='undefined')promptDraft.open(user.id,null,guestPrompt);
+    $('auth-password').value = ''; $('auth-dialog').close(); renderAccount();
     await loadModels(); await loadProjects(); notify(`Добро пожаловать, ${user.name}!`);
     if (typeof templateGallery !== 'undefined' && templateGallery.resume()) return;
-    const remembered = rememberedProject(); if (remembered) await loadProject(remembered);
+    const remembered = rememberedProject(); if (!$('prompt').value.trim() && remembered) await loadProject(remembered);
   } catch (error) { $('auth-error').textContent = error.message; $('auth-error').hidden = false; }
   finally { $('auth-submit').disabled = false; }
 });
@@ -281,7 +349,12 @@ $('logout').addEventListener('click', async () => {
 $('projects-toggle').addEventListener('click', async () => { $('project-drawer').showModal(); $('projects-toggle').setAttribute('aria-expanded','true'); await loadProjects(); });
 $('project-drawer').addEventListener('close', () => $('projects-toggle').setAttribute('aria-expanded','false'));
 $('close-drawer').addEventListener('click', () => $('project-drawer').close());
-function newProject() { if (busy || visualEditor.guardDrafts()) return; rememberProject(null); resetWorkspace(); $('prompt').value = ''; updateSend(); $('project-drawer').close(); loadProjects(); $('prompt').focus(); }
+function newProject() {
+  if (busy || visualEditor.guardDrafts()) return;
+  if (typeof pulse!=='undefined' && pulse.confirmNavigation(newProject)) return;
+  rememberProject(null); resetWorkspace(); if(typeof promptDraft==='undefined')$('prompt').value = ''; updateSend();
+  $('project-drawer').close(); loadProjects(); $('prompt').focus();
+}
 $('new-project').addEventListener('click', newProject); $('drawer-new').addEventListener('click', newProject);
 $('home-link').addEventListener('click',event=>{
   if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||(event.button!==undefined&&event.button!==0))return;
@@ -289,35 +362,79 @@ $('home-link').addEventListener('click',event=>{
   if(busy){notify('Дождитесь завершения текущей операции');return;}
   newProject();
 });
-$('provider-select').addEventListener('change', () => { selectedProvider = $('provider-select').value; loadModels(''); });
-$('model-select').addEventListener('change', () => { selectedModel = $('model-select').value; updateSend(); });
-$('reload-models').addEventListener('click', () => loadModels());
+$('reload-models').addEventListener('click', () => {
+  if (!modelsLoading && !busy && !projectIsLocked()) return loadModels();
+});
 $('prompt').addEventListener('input', updateSend);
 $('prompt').addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); if (!$('send').disabled) $('prompt-form').requestSubmit(); } });
 document.querySelectorAll('[data-prompt]').forEach(button => button.addEventListener('click', () => { if (busy) return; $('prompt').value = button.dataset.prompt; updateSend(); $('prompt').focus(); }));
+for(const [id,value] of [['chat-create',false],['chat-discuss',true]]){
+  $(id)?.addEventListener('click',()=>{
+    if(!currentProject||busy||projectIsLocked())return;
+    discussionMode=value;
+    discussionPreference(currentProject.id,value);
+    $('discussion-status').textContent='';
+    updateSend();
+  });
+}
+
+async function sendDiscussion(prompt) {
+  const project=currentProject;
+  if(!project)return;
+  const status=$('discussion-status');
+  const attachments=typeof discussionImages==='undefined'?null:discussionImages;
+  if(attachments&&!attachments.canSend())return;
+  status.textContent='Готовим ответ…';
+  setBusy(true,'Обсуждаем проект…',false);
+  try{
+    const images=attachments?await attachments.encode():[];
+    const result=await api('/api/projects/'+project.id+'/discuss',{
+      method:'POST',
+      body:JSON.stringify({prompt,provider:selectedProvider,model:selectedModel,images}),
+    });
+    if(currentProject?.id!==project.id)return;
+    $('prompt').value='';
+    attachments?.clear();
+    currentProject.messages=result.messages;
+    renderProjectMessages(currentProject);
+    status.textContent='';
+  }catch(error){
+    if(currentProject?.id===project.id)status.textContent=error.message;
+  }finally{
+    setBusy(false);
+    if(currentProject?.id===project.id)$('prompt').focus();
+  }
+}
+
 $('prompt-form').addEventListener('submit', async event => {
-  event.preventDefault(); const prompt = $('prompt').value.trim(); if (!prompt || busy || projectIsLocked() || visualEditor.guardDrafts()) return;
+  event.preventDefault(); const prompt = $('prompt').value.trim(); if (!prompt || busy || projectIsLocked()) return;
   if (!user) { showAuth(); return; }
   if (modelsLoading || !modelNames.includes(selectedModel)) { notify('Выберите доступную модель провайдера'); return; }
-  addMessage(prompt,'user'); $('suggestions').hidden = true; $('prompt').value = '';
+  if(discussionMode){await sendDiscussion(prompt);return;}
+  if(visualEditor.guardDrafts())return;
+  if(typeof elementAI!=='undefined'&&elementAI.target){await elementAI.request(prompt);return;}
+  addMessage(prompt,'user'); $('suggestions').hidden = true;
   addMessage('Подготовлю новую версию сайта. Результат и переписка сохранятся в этом проекте.');
   clearTimeout(pollTimer); pollEpoch++;
   setBusy(true); const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(),30000);
   try {
     const project = await api('/api/projects/generate', {method:'POST',body:JSON.stringify({prompt,project_id:currentProject?.id || null,model:selectedModel,provider:selectedProvider,background:true}),signal:controller.signal});
+    $('prompt').value = '';
+    if(typeof promptDraft!=='undefined')promptDraft.sync();
     renderProject(project);
     if (busyStatuses.has(project.status)) watchProject(project.id);
   } catch (error) {
     if (error.projectId && user) {
       try { renderProject(await api(`/api/projects/${error.projectId}`)); } catch (_) { addMessage(error.message,'error'); }
-    } else addMessage(error.name === 'AbortError' ? 'Время ожидания истекло. Задача могла продолжиться на сервере — проверьте проект в меню.' : error.message,'error');
+    } else if(!currentProject)notify(error.message || 'Не удалось создать проект. Повторите запрос.');
+    else addMessage(error.name === 'AbortError' ? 'Время ожидания истекло. Задача могла продолжиться на сервере — проверьте проект в меню.' : error.message,'error');
     $('prompt').value = prompt;
   } finally { clearTimeout(timeout); setBusy(false); if (user) await loadProjects(); $('prompt').focus(); }
 });
 $('download-site').addEventListener('click', async () => {
   if (busy || downloadBusy || !currentProject?.version) return;
   const project = currentProject;
-  downloadBusy = true; $('download-site').disabled = true; $('download-site').textContent = 'Готовим ZIP…';
+  downloadBusy = true; $('download-site').disabled = true; $('download-label').textContent = 'Готовим ZIP…';
   try {
     const selected = previewVersion;
     const query = selected ? `?version_id=${selected.id}` : '';
@@ -332,20 +449,26 @@ $('download-site').addEventListener('click', async () => {
     notify('Архив передан браузеру для скачивания');
   } catch (error) { notify(error.message); }
   finally {
-    downloadBusy = false; $('download-site').textContent = 'Скачать ZIP ↓';
+    downloadBusy = false; $('download-label').textContent = 'Скачать ZIP';
     $('download-site').disabled = busy || !currentProject?.version;
   }
 });
 function updateProjectControls() {
   const project = currentProject;
   $('workspace').classList.toggle('is-start', !project && !busy);
+  if(typeof pulse!=='undefined')pulse.sync(project);
   $('project-actions').hidden = !project;
   $('jump-preview').disabled = busy || !project?.version;
   ['rename-project','delete-project','history-project'].forEach(id => $(id).disabled = busy || projectIsLocked() || !project || (id === 'history-project' && !project.version));
   $('stop-site').hidden = !project?.version || (project.status === 'stopped' && !previewVersion);
   $('stop-site').disabled = busy || projectIsLocked();
   $('deploy-site').disabled=busy||projectIsLocked();
+  if($('retry-deploy')){
+    $('retry-deploy').disabled=$('deploy-site').disabled;
+    $('recover-zip').disabled=busy||downloadBusy;
+  }
   $('usage-project').disabled=busy||!project;
+  if($('project-memory-open'))$('project-memory-open').disabled=busy||!project;
   $('design-project').disabled=busy||projectIsLocked()||!project?.version||!!previewVersion;
   $('code-project').disabled=busy||projectIsLocked()||!project?.version||!!previewVersion;
   $('design-project').title=previewVersion?'Сначала сделайте эту версию текущей':'Фон, шрифт и скругления без нейросети';
@@ -366,6 +489,7 @@ function updateProjectControls() {
   if(typeof versionTools!=='undefined')versionTools.sync();
   if(typeof workspaceTools!=='undefined')workspaceTools.sync();
   if(typeof siteTools!=='undefined')siteTools.sync();
+  if(typeof projectForms!=='undefined')projectForms.sync();
   if(typeof pagesPanel!=='undefined')pagesPanel.sync();
   if(typeof blockLibrary!=='undefined')blockLibrary.sync();
   if(typeof quickInsert!=='undefined')quickInsert.sync();
@@ -379,9 +503,15 @@ async function projectAction(path,label) {
   const id = currentProject.id;
   setBusy(true,label);
   try { renderProject(await api(`/api/projects/${id}/${path}`,{method:'POST'})); }
-  catch (error) { notify(error.message); await refreshCurrentAfterError(id); }
+  catch (error) {
+    notify(error.message);
+    await refreshCurrentAfterError(id);
+    if(path==='deploy'&&currentProject?.id===id&&!siteUrl)$('empty-preview-description').textContent=error.message;
+  }
   finally { setBusy(false); await loadProjects(); }
 }
+$('retry-deploy')?.addEventListener('click',()=>projectAction('deploy','Запускаем сайт…'));
+$('recover-zip')?.addEventListener('click',()=>$('download-site').click());
 $('deploy-site').addEventListener('click', () => projectAction('deploy','Запускаем сайт…'));
 $('stop-site').addEventListener('click', () => projectAction('stop','Останавливаем сайт…'));
 $('return-current').addEventListener('click', () => projectAction('deploy','Открываем текущую версию…'));
@@ -413,7 +543,7 @@ $('confirm-delete').addEventListener('click', async () => {
   setBusy(true,'Удаляем проект…'); $('confirm-delete').disabled = true; $('cancel-delete').disabled = true;
   try {
     await api(`/api/projects/${id}`,{method:'DELETE',body:JSON.stringify({confirm:true})});
-    rememberProject(null); resetWorkspace(); $('prompt').value = ''; notify('Проект удалён');
+    rememberProject(null); resetWorkspace(); if(typeof promptDraft==='undefined')$('prompt').value = ''; notify('Проект удалён');
   } catch (error) { $('delete-error').textContent = error.message; $('delete-error').hidden = false; await refreshCurrentAfterError(id); }
   finally { $('confirm-delete').disabled = false; $('cancel-delete').disabled = false; setBusy(false); await loadProjects(); }
 });
@@ -431,11 +561,12 @@ async function restoreVersion(versionId) {
   if (!currentProject || busy || projectIsLocked()) return;
   $('versions-dialog').close(); await projectAction(`versions/${versionId}/restore`,'Возвращаем сохранённую версию…');
 }
-$('history-project').addEventListener('click', async () => {
+async function loadVersionHistory() {
   if (!currentProject || busy || projectIsLocked()) return;
   const id = currentProject.id;
   $('version-name-filter').value='';
-  $('versions-list').replaceChildren(); $('versions-dialog').showModal();
+  $('versions-list').replaceChildren();
+  if(!$('versions-dialog').open)$('versions-dialog').showModal();
   const loading = document.createElement('p'); loading.textContent = 'Загружаем версии…'; $('versions-list').append(loading);
   try {
     const data = await api(`/api/projects/${id}/versions`);
@@ -456,11 +587,19 @@ $('history-project').addEventListener('click', async () => {
       const compare=document.createElement('button');compare.className='button version-action';compare.textContent='Сравнить с текущей';compare.disabled=version.is_active;compare.dataset.active=String(version.is_active);compare.addEventListener('click',()=>versionTools.compare(version));
       const label=document.createElement('button');label.type='button';label.className='button version-action';label.textContent='Имя версии';
       label.addEventListener('click',()=>versionTools.openLabel(version,title,card));
-      actions.append(preview,restore,compare,label); card.append(title,meta,prompt,actions); $('versions-list').append(card);
+      actions.append(preview,restore,compare,label);
+      if(!version.is_active){
+        const remove=document.createElement('button');
+        remove.type='button';remove.className='button version-action';remove.textContent='Удалить';
+        remove.addEventListener('click',()=>versionTools.openDelete(version));
+        actions.append(remove);
+      }
+      card.append(title,meta,prompt,actions); $('versions-list').append(card);
     });
     if(typeof versionTools!=='undefined')versionTools.filterHistory();
   } catch (error) { $('versions-list').replaceChildren(); const text = document.createElement('p'); text.textContent = error.message; $('versions-list').append(text); }
-});
+}
+$('history-project').addEventListener('click',loadVersionHistory);
 $('close-versions').addEventListener('click', () => $('versions-dialog').close());
 ['rename-dialog','delete-dialog','versions-dialog','design-dialog'].forEach(id => $(id).addEventListener('cancel',event => { if (busy) event.preventDefault(); }));
 function fillDesign(options={}) {
@@ -507,15 +646,46 @@ $('design-form').addEventListener('submit',async event=>{
   }
 });
 function tokenNumber(value) { return typeof value==='number'?value.toLocaleString('ru-RU'):'—'; }
+function renderGenerationRecovery() {
+  const panel=$('generation-recovery');
+  if(!panel)return;
+  const job=currentProject?.job;
+  const failedJob=job && currentProject.status==='failed' && currentProject.error===job.error &&
+    ['failed','interrupted'].includes(job.status) && job.diagnostic!=='preview' && !job.version_id;
+  const failure=catalogFailure;
+  panel.hidden=!failure&&!failedJob;
+  if(panel.hidden)return;
+  const legacyFailure=!failure&&!!job?.provider&&job.provider!==selectedProvider;
+  const kind=failure?.kind||job?.diagnostic;
+  if(legacyFailure){
+    $('generation-recovery-title').textContent='Предыдущий запрос не завершён';
+    $('generation-recovery-message').textContent='Верните запрос в поле, чтобы отправить его через GigaChat.';
+  }else{
+    $('generation-recovery-title').textContent=providerName(selectedProvider)+' · '+
+      (Object.hasOwn(generationDiagnostics,kind)?generationDiagnostics[kind]:'Не удалось завершить запрос');
+    $('generation-recovery-message').textContent=failure?failure.message:job.error;
+  }
+  $('recover-models').hidden=legacyFailure||(!failure&&!['connection','timeout','unavailable','model','configuration','authorization'].includes(kind));
+  $('recover-models').disabled=busy||modelsLoading;
+  $('recover-prompt').hidden=!failedJob||!job.prompt;
+  $('recover-prompt').disabled=busy||!!$('prompt').value.trim();
+}
+
+$('recover-models')?.addEventListener('click',()=>loadModels());
+$('recover-prompt')?.addEventListener('click',()=>{
+  const job=currentProject?.job;
+  if(busy||!job||$('prompt').value.trim())return;
+  $('prompt').value=job.prompt;
+  updateSend();
+  $('prompt').focus();
+});
+
 function renderProgress() {
+  renderGenerationRecovery();
   clearTimeout(progressTimer);
   const job=currentProject?.job;
   const active=job && ['queued','running'].includes(job.status);
   $('generation-progress').hidden=!active;
-  $('last-usage').hidden=!job;
-  if (job) {
-    $('last-usage').textContent=job.usage_state==='demo'?'Деморежим · AI-токены не расходовались':job.total_tokens!=null?`Последний запрос: ${tokenNumber(job.total_tokens)} токенов · ${providerName(job.provider)}`:job.usage_state==='not_sent'?'Запрос к модели ещё не отправлен':active?'Расход токенов появится после ответа модели':'Расход запроса неизвестен · проверьте кабинет провайдера';
-  }
   if (!active) return;
   const label=progressLabels[job.stage]||'Обрабатываем задание';
   $('progress-label').textContent=label;
@@ -530,7 +700,9 @@ function renderProgress() {
 }
 function selectTab(tab, location=null) {
   if (tab==='files' && visualEditor.guardDrafts()) return;
+  if(typeof pulse!=='undefined')pulse.focusCode(false);
   selectedTab=tab;
+  $('site-tab').hidden=tab==='site';
   $('preview-canvas').hidden=tab!=='site'; $('files-panel').hidden=tab!=='files';
   $('page-toolbar').hidden=tab!=='site'||!currentProject?.version;
   if(typeof quickInsert!=='undefined')quickInsert.sync();
@@ -548,11 +720,11 @@ function selectTab(tab, location=null) {
 }
 $('jump-preview').addEventListener('click', () => {
   selectTab('site');
-  $('site-tab').focus({preventScroll: true});
+  $('page-more-trigger').focus({preventScroll: true});
   $('preview-canvas').closest('.preview-panel').scrollIntoView({block:'start'});
 });
 $('jump-chat').addEventListener('click', () => {
-  $('project-heading').focus({preventScroll: true});
+  $('assistant-title').focus({preventScroll: true});
   $('workspace').scrollIntoView({block:'start'});
 });
 $('site-tab').addEventListener('click',()=>selectTab('site'));
@@ -607,9 +779,9 @@ $('usage-project').addEventListener('click',async()=>{
     data.by_model.forEach(model=>{const row=document.createElement('div'); row.className='usage-model'; row.textContent=`${providerName(model.provider)} · ${model.model}: ${tokenNumber(model.total_tokens)} учтённых токенов`; $('usage-models').append(row);});
     data.requests.forEach(request=>{
       const row=document.createElement('article');row.className='usage-request';
-      const title=document.createElement('strong');title.textContent=`${providerName(request.provider)} · ${request.actual_model||request.model}`;
+      const title=document.createElement('strong');title.textContent=`${request.kind==='discussion'?'Обсуждение · ':request.kind==='element'?'Правка элемента · ':''}${providerName(request.provider)} · ${request.actual_model||request.model}`;
       const details=document.createElement('p');details.textContent=`Вход: ${tokenNumber(request.input_tokens)} · Выход: ${tokenNumber(request.output_tokens)} · Всего: ${tokenNumber(request.total_tokens)}`;
-      const meta=document.createElement('small');meta.textContent=`${new Date(request.created_at*1000).toLocaleString('ru-RU')} · ${progressLabels[request.status]||request.status} · ${request.usage_state==='demo'?'демо':request.usage_state==='reported'?'данные API':request.usage_state==='not_sent'?'не отправлен':'расход неизвестен'}`;
+      const meta=document.createElement('small');meta.textContent=`${new Date(request.created_at*1000).toLocaleString('ru-RU')} · ${request.status==='ready'&&request.kind==='discussion'?'Ответ готов':request.kind==='element'&&request.status==='ready'?'Предложение готово':progressLabels[request.status]||request.status} · ${request.usage_state==='demo'?'демо':request.usage_state==='reported'?'данные API':request.usage_state==='not_sent'?'не отправлен':'расход неизвестен'}`;
       const prompt=document.createElement('p');prompt.textContent=request.prompt.slice(0,200);
       row.append(title,details,meta,prompt);$('usage-requests').append(row);
     });
@@ -624,21 +796,27 @@ async function initialize() {
     const remembered = rememberedProject(); if (remembered) await loadProject(remembered);
   } catch (error) { if (error.status !== 401) notify('Сервис недоступен. Проверьте запуск backend.'); }
 }
+if (typeof pulse !== 'undefined') pulse.init();
+if (typeof elementAI !== 'undefined') elementAI.init();
+if (typeof projectMemory !== 'undefined') projectMemory.init();
+if (typeof discussionImages !== 'undefined') discussionImages.init();
 if (typeof templateGallery !== 'undefined') templateGallery.init();
-if (typeof commandMenu !== 'undefined') commandMenu.init();
+if (typeof editorHelp !== 'undefined') editorHelp.init();
 visualEditor.init();
+if(typeof elementQuickTools!=='undefined')elementQuickTools.init();
 codeEditor.init();
 if(typeof projectImages!=='undefined')projectImages.init();
 if(typeof versionTools!=='undefined')versionTools.init();
 if(typeof workspaceTools!=='undefined')workspaceTools.init();
 if(typeof siteTools!=='undefined')siteTools.init();
+if(typeof projectForms!=='undefined')projectForms.init();
 if(typeof pagesPanel!=='undefined')pagesPanel.init();
 if(typeof blockLibrary!=='undefined')blockLibrary.init();
 if(typeof profileMenu!=='undefined')profileMenu.init();
 if(typeof quickInsert!=='undefined')quickInsert.init();
 ['rename-project','usage-project','delete-project'].forEach(id=>$(id).addEventListener('click',()=>{$('project-more').open=false;}));
 ['download-site','stop-site'].forEach(id=>$(id).addEventListener('click',()=>{$('preview-more').open=false;}));
-const actionMenus = ['project-more','preview-more','page-more'];
+const actionMenus = ['project-more','preview-more','page-more','group-position'];
 for (const id of ['page-design','page-properties','manage-pages']) {
   $(id)?.addEventListener('click',()=>{
     const menu = $('page-more');
@@ -658,6 +836,7 @@ document.addEventListener('keydown',event=>{
     if (menu?.open) {
       menu.open = false;
       if (id==='page-more') $('page-more-trigger').focus();
+      if (id==='group-position') menu.querySelector('summary').focus();
     }
   }
 });
@@ -675,5 +854,11 @@ document.addEventListener('keydown',event=>{
     event.preventDefault();event.stopPropagation();dialog.close();
     if(id==='project-drawer')$('projects-toggle').setAttribute('aria-expanded','false');
   });
+});
+if(typeof promptDraft!=='undefined')window.addEventListener('beforeunload',event=>{
+  if(promptDraft.record?.state && $('prompt').value){
+    event.preventDefault();
+    event.returnValue='';
+  }
 });
 const appReady=initialize();

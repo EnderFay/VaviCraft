@@ -10,6 +10,8 @@ FONTS = {
 START = '<!-- vavicraft:quick-design:start -->'
 END = '<!-- vavicraft:quick-design:end -->'
 BLOCK = re.compile(re.escape(START) + r'.*?' + re.escape(END) + r'\r?\n?', re.DOTALL)
+PROJECT_STYLES = '_project_styles'
+SHADOWS = {'none': 'none', 'soft': '0 4px 16px rgb(0 0 0 / 12%)', 'strong': '0 12px 32px rgb(0 0 0 / 25%)'}
 
 
 def apply_design(files, options, page='index.html'):
@@ -35,12 +37,12 @@ def apply_design(files, options, page='index.html'):
 
 def page_options(design,page):
     design=design or {}
-    return {key:value for key,value in design.items() if key!='_pages'} if page=='index.html' else design.get('_pages',{}).get(page,{})
+    return {key:value for key,value in design.items() if key not in ('_pages',PROJECT_STYLES)} if page=='index.html' else design.get('_pages',{}).get(page,{})
 
 
 def with_page_options(design,page,options):
     design=dict(design or {})
     if page=='index.html':
-        return {**options,**({'_pages':design['_pages']} if design.get('_pages') else {})}
+        return {**options,**{key:design[key] for key in ('_pages',PROJECT_STYLES) if key in design}}
     design['_pages']={**design.get('_pages',{}),page:options}
     return design

@@ -20,20 +20,27 @@ def initialize(db):
         CREATE INDEX IF NOT EXISTS jobs_queue ON generation_jobs(status,created_at,id);
         CREATE INDEX IF NOT EXISTS jobs_project ON generation_jobs(project_id,created_at);
     ''')
-    if 'account_tokens_charged' not in {row['name'] for row in db.execute('PRAGMA table_info(generation_jobs)')}:
+    columns = {row['name'] for row in db.execute('PRAGMA table_info(generation_jobs)')}
+    if 'memory' not in columns:
+        db.execute("ALTER TABLE generation_jobs ADD COLUMN memory TEXT NOT NULL DEFAULT '{}'")
+    if 'kind' not in columns:
+        db.execute("ALTER TABLE generation_jobs ADD COLUMN kind TEXT NOT NULL DEFAULT 'site'")
+    if 'diagnostic' not in columns:
+        db.execute('ALTER TABLE generation_jobs ADD COLUMN diagnostic TEXT')
+    if 'account_tokens_charged' not in columns:
         db.execute('ALTER TABLE generation_jobs ADD COLUMN account_tokens_charged INTEGER NOT NULL DEFAULT 0')
     message='Сервер остановился во время генерации. Запрос не повторялся автоматически; расход проверьте в кабинете провайдера.'
-    db.execute("UPDATE generation_jobs SET status='interrupted',stage='interrupted',finished_at=?,error=?,error_code=503 WHERE status='running'",(time.time(),message))
+    db.execute("UPDATE generation_jobs SET status='interrupted',stage='interrupted',finished_at=?,error=?,error_code=503,diagnostic='interrupted' WHERE status='running'",(time.time(),message))
 
 
-def create(db,job_id,project_id,user_id,prompt,model,provider,previous,background):
+def create(db,job_id,project_id,user_id,prompt,model,provider,previous,background,kind='site',memory=None):
     if not background and db.execute("SELECT 1 FROM generation_jobs WHERE status='running' LIMIT 1").fetchone():
         raise HTTPException(409,'Уже выполняется генерация. Отправьте задание в фоновую очередь.')
     now=time.time()
-    db.execute('''INSERT INTO generation_jobs(id,project_id,user_id,prompt,model,provider,status,stage,created_at,started_at,context_version_id)
-                  VALUES(?,?,?,?,?,?,?,?,?,?,?)''',
+    db.execute('''INSERT INTO generation_jobs(id,project_id,user_id,prompt,model,provider,status,stage,created_at,started_at,context_version_id,kind,memory)
+                  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)''',
                (job_id,project_id,user_id,prompt,model,provider,'queued' if background else 'running',
-                'queued' if background else 'validating',now,None if background else now,previous['id'] if previous else None))
+                'queued' if background else 'validating',now,None if background else now,previous['id'] if previous else None,kind,json.dumps(memory or {},ensure_ascii=False)))
 
 
 def get(job_id):
@@ -42,19 +49,21 @@ def get(job_id):
         if not row:
             raise RuntimeError('Задание не найдено.')
         job=dict(row)
-        previous=db.execute('SELECT prompt,files FROM versions WHERE id=? AND project_id=?',(job['context_version_id'],job['project_id'])).fetchone()
+        job['memory']=json.loads(job['memory'])
+        previous=db.execute('SELECT prompt,files,design FROM versions WHERE id=? AND project_id=?',(job['context_version_id'],job['project_id'])).fetchone()
         saved=json.loads(previous['files']) if previous else {}
         job['assets']=saved.get('assets', {})
+        job['context_design']=json.loads(previous['design']) if previous and previous['design'] else {}
         job['history']=[{'role':'user','content':previous['prompt']},{'role':'assistant','content':json.dumps(model_context(saved),ensure_ascii=False)}] if previous else []
         return job
 
 
 def latest(db,project_id):
-    row=db.execute('SELECT * FROM generation_jobs WHERE project_id=? ORDER BY created_at DESC,id DESC LIMIT 1',(project_id,)).fetchone()
+    row=db.execute("SELECT * FROM generation_jobs WHERE project_id=? AND kind='site' ORDER BY created_at DESC,id DESC LIMIT 1",(project_id,)).fetchone()
     if not row:
         return None
     job=dict(row)
-    job.pop('user_id'); job.pop('context_version_id')
+    job.pop('user_id'); job.pop('context_version_id'); job.pop('memory')
     if job['status']=='queued':
         job['queue_position']=db.execute("SELECT count(*) FROM generation_jobs WHERE status='queued' AND (created_at<? OR (created_at=? AND id<=?))",(job['created_at'],job['created_at'],job['id'])).fetchone()[0]
     return job
@@ -106,9 +115,9 @@ def version(job_id,version_id):
         db.execute('UPDATE generation_jobs SET version_id=? WHERE id=?',(version_id,job_id))
 
 
-def finish(db,job_id,status,error=None,error_code=None):
-    db.execute('UPDATE generation_jobs SET status=?,stage=?,finished_at=?,error=?,error_code=? WHERE id=?',
-               (status,status,time.time(),error,error_code,job_id))
+def finish(db,job_id,status,error=None,error_code=None,diagnostic=None):
+    db.execute('UPDATE generation_jobs SET status=?,stage=?,finished_at=?,error=?,error_code=?,diagnostic=? WHERE id=?',
+               (status,status,time.time(),error,error_code,diagnostic,job_id))
 
 
 def stats(project_id,user_id):
@@ -119,7 +128,7 @@ def stats(project_id,user_id):
             sum(CASE WHEN usage_state='unknown' THEN 1 ELSE 0 END) AS unknown_requests
             FROM generation_jobs WHERE project_id=?''',(project_id,)).fetchone())
         summary['unknown_requests']=summary['unknown_requests'] or 0
-        rows=[dict(row) for row in db.execute('''SELECT id,prompt,model,actual_model,provider,status,created_at,finished_at,
+        rows=[dict(row) for row in db.execute('''SELECT id,prompt,model,actual_model,provider,kind,status,created_at,finished_at,
             input_tokens,output_tokens,total_tokens,usage_state FROM generation_jobs WHERE project_id=? ORDER BY created_at DESC,id DESC LIMIT 100''',(project_id,))]
         groups=[dict(row) for row in db.execute('''SELECT provider,model,count(*) AS requests,coalesce(sum(total_tokens),0) AS total_tokens
             FROM generation_jobs WHERE project_id=? GROUP BY provider,model''',(project_id,))]

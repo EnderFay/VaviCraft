@@ -4,13 +4,28 @@ import json
 import posixpath
 import re
 from uuid import uuid4
-from app.services.visual_editor import Document, VOID, BLOCKED, patches, start_tag
+from app.services.visual_editor import (
+    Document, VOID, BLOCKED, PROJECT_STYLE_FIELDS, patches, start_tag,
+)
 from app.services.site_editor import block_markup
 
 COMPONENT_ATTRS = {'data-vavicraft-component','data-vavicraft-component-name','data-vavicraft-instance'}
 
 RULES=re.compile(r'<style\b[^>]*data-vavicraft-variants="1"[^>]*>.*?</style\s*>',re.I|re.S)
-VARIANTS=('mobile','hover','focus')
+DEVICE_QUERIES = {
+    'desktop': '(min-width:1024px)',
+    'tablet': '(600px < width < 1024px)',
+    'mobile': '(max-width:600px)',
+}
+VARIANTS = (*DEVICE_QUERIES, 'hover', 'focus')
+GRID_CONTAINERS = {'body','div','section','article','main','header','footer','aside','figure','form','ul','ol','li'}
+LAYOUT_PROPERTIES = {'display', 'grid', 'grid-template', 'grid-template-columns', 'grid-auto-flow',
+                     'flex-flow', 'flex-direction', 'flex-wrap'}
+BASE_PROPERTIES = re.compile(
+    r'color|background(?:-color)?|font(?:-size)?|'
+    r'padding(?:-(?:left|right|top|bottom|inline|block)(?:-start|-end)?)?|'
+    r'border(?:-(?:color|top|right|bottom|left)(?:-color)?)?'
+)
 NUMBERS={'font_size':('font-size',8,200,'px'),'padding_x':('padding',0,200,'px'),'padding_y':('padding',0,200,'px')}
 
 
@@ -28,7 +43,15 @@ def declarations(values):
             else:result[prop]=str(value)+unit
         elif key=='hidden' and type(value) is bool:
             if value:result['display']='none'
+        elif key == 'columns' and type(value) is int and 1 <= value <= 12:
+            result.update({'display': 'grid', 'grid-template-columns': f'repeat({value},minmax(0,1fr))',
+                           'grid-auto-flow': 'row'})
+        elif key == 'navigation' and value in ('row', 'column'):
+            result.update(display='flex', **{'flex-direction': value,
+                                             'flex-wrap': 'wrap' if value == 'row' else 'nowrap'})
         else:raise ValueError('Неизвестная настройка состояния.')
+    if values.get('hidden') is True:
+        result['display'] = 'none'
     return result
 
 
@@ -49,16 +72,26 @@ def rebuild_rules(source):
         if not token or not re.fullmatch(r'[0-9a-f]{16}',token):continue
         selector=f':is(#vavicraft-specificity:not(*),[data-vavicraft-style="{token}"])'
         base=config(node,'base')
-        safe_base={key:value for key,value in base.items() if re.fullmatch(r'(?:color|background(?:-color)?|font(?:-size)?|padding(?:-(?:left|right|top|bottom))?|border(?:-(?:color|top|right|bottom|left)(?:-color)?)?|display)',key) and isinstance(value,str) and re.fullmatch(r'[^{}<>;]+',value)}
+        safe_base = {
+            key: value for key, value in base.items()
+            if (key in LAYOUT_PROPERTIES or BASE_PROPERTIES.fullmatch(key))
+            and isinstance(value,str) and re.fullmatch(r'[^{}<>;]+',value)
+        }
         if safe_base:rules.append(selector+'{'+''.join(f'{key}:{value} !important;' for key,value in safe_base.items())+'}')
         for mode in VARIANTS:
-            props=declarations(config(node,mode))
+            values=config(node,mode)
+            props=declarations(values)
             if not props:continue
-            state=selector if mode=='mobile' else selector+':'+mode
+            query=DEVICE_QUERIES.get(mode)
+            state=selector if query else selector+':'+mode
             css=state+'{'+''.join(f'{key}:{value} !important;' for key,value in props.items())+'}'
+            if 'navigation' in values:
+                layout = {key: value for key, value in props.items() if key.startswith('flex-')}
+                css += state+' > :where(ul,ol):only-child{display:flex !important;'+''.join(
+                    f'{key}:{value} !important;' for key,value in layout.items())+'}'
             text={key:value for key,value in props.items() if key in ('color','font-size')}
             if text:css+=state+' :where(span,strong,em,b,i,small){'+''.join(f'{key}:{value} !important;' for key,value in text.items())+'}'
-            if mode=='mobile':css='@media(max-width:600px){'+css+'}'
+            if query:css='@media'+query+'{'+css+'}'
             rules.append(css)
     if not rules:return source
     block='<style data-vavicraft-variants="1">\n'+'\n'.join(rules)+'\n</style>'
@@ -67,15 +100,26 @@ def rebuild_rules(source):
     return source[:position]+block+source[position:]
 
 
-def set_variants(source,node_id,variants):
+def set_variants(source,node_id,variants,*,reset_styles=()):
     doc=Document(source)
     if node_id>=len(doc.nodes) or doc.nodes[node_id]['tag'] in BLOCKED:raise ValueError('Элемент не найден.')
     node=doc.nodes[node_id];attrs=dict(node['attrs']);base=config(node,'base');properties=set()
+    for field in reset_styles:
+        for prop in PROJECT_STYLE_FIELDS[field]:
+            base.pop(prop,None)
     for mode,values in variants.items():
         if values is None:continue
         if mode in ('hover','focus') and node['tag'] not in ('a','button'):raise ValueError('Состояния доступны для кнопки или ссылки.')
+        if 'columns' in values and (mode not in DEVICE_QUERIES or node['tag'] not in GRID_CONTAINERS):
+            raise ValueError('Число колонок задаётся для контейнера в настройках устройства.')
+        if 'navigation' in values and (mode not in DEVICE_QUERIES or node['tag'] != 'nav'):
+            raise ValueError('Раскладка навигации доступна для элемента nav в настройках устройства.')
         properties.update(declarations(values));attrs['data-vavicraft-'+mode]=json.dumps(values,separators=(',',':'))
-    if any(prop.startswith('padding-') for prop in properties):properties.add('padding')
+    if any(prop.startswith('padding-') for prop in properties):
+        properties.update(('padding','padding-inline','padding-block',
+                           'padding-inline-start','padding-inline-end','padding-block-start','padding-block-end'))
+    if 'grid-template-columns' in properties:properties.update(('grid','grid-template'))
+    if 'flex-direction' in properties:properties.add('flex-flow')
     if 'font-size' in properties:properties.add('font')
     if 'background' in properties:properties.add('background-color')
     if 'border-color' in properties:properties.update(['border',*(f'border-{side}' for side in ('top','right','bottom','left')),*(f'border-{side}-color' for side in ('top','right','bottom','left'))])
@@ -88,7 +132,8 @@ def set_variants(source,node_id,variants):
         current=attrs if target is node else dict(target['attrs'])
         inline=current.get('style','')
         ordered=[]
-        for prop in properties:
+        target_properties = properties if target is node else properties & {'color','font-size','font'}
+        for prop in target_properties:
             found=re.search(r'(^|;)\s*'+re.escape(prop)+r'\s*:\s*([^;]+)',inline,re.I)
             if found:ordered.append((found.start(),prop))
         for _,prop in sorted(ordered):
@@ -341,13 +386,26 @@ def structure(source,node_id,action,kind='text',image_path=None,target_id=None,p
     return patches(source,[(node['start'],end,source[neighbor['start']:neighbor_end]),(neighbor['start'],neighbor_end,source[node['start']:end])])
 
 
+def page_metadata_nodes(doc):
+    """Find document metadata, including when the HTML or head tag is omitted."""
+    for node in doc.nodes:
+        parent = node['parent']
+        if parent is None or doc.nodes[parent]['tag'] in ('head', 'html'):
+            if node['tag'] in ('title', 'meta', 'link'):
+                yield node
+
+
 def metadata(source):
     doc=Document(source);result={'title':'','description':'','favicon':''}
-    for node in doc.nodes:
+    for node in page_metadata_nodes(doc):
         attrs=dict(node['attrs'])
         if node['tag']=='title' and node['end'] is not None:result['title']=html.unescape(source[node['start_end']:node['end']])
-        if node['tag']=='meta' and attrs.get('name','').lower()=='description':result['description']=attrs.get('content','')
-        if node['tag']=='link' and 'icon' in attrs.get('rel','').lower().split():result['favicon']=attrs.get('href','')
+        if node['tag']=='meta' and (attrs.get('name') or '').strip().lower()=='description':result['description']=attrs.get('content') or ''
+        if node['tag']=='meta' and (attrs.get('name') or '').strip().lower()=='vavicraft-preview-storage':
+            key=attrs.get('content') or ''
+            if re.fullmatch(r'[a-z0-9][a-z0-9-]{0,47}',key):
+                result.setdefault('preview_storage',key)
+        if node['tag']=='link' and 'icon' in (attrs.get('rel') or '').lower().split():result['favicon']=attrs.get('href') or ''
     return result
 
 
@@ -355,16 +413,20 @@ def set_metadata(source,values):
     doc=Document(source);changes=[];extra=[]
     for key,value in values.items():
         nodes=[]
-        for node in doc.nodes:
+        for node in page_metadata_nodes(doc):
             attrs=dict(node['attrs'])
-            if key=='title' and node['tag']=='title' or key=='description' and node['tag']=='meta' and attrs.get('name','').lower()=='description' or key=='favicon' and node['tag']=='link' and 'icon' in attrs.get('rel','').lower().split():nodes.append(node)
+            if key=='title' and node['tag']=='title' or key=='description' and node['tag']=='meta' and (attrs.get('name') or '').strip().lower()=='description' or key=='favicon' and node['tag']=='link' and 'icon' in (attrs.get('rel') or '').lower().split():nodes.append(node)
         markup='<title>'+html.escape(value)+'</title>' if key=='title' else '<meta name="description" content="'+html.escape(value,quote=True)+'">' if key=='description' else '<link rel="icon" href="'+html.escape(value,quote=True)+'">' if value else ''
         for index,node in enumerate(nodes):changes.append((node['start'],node_end(node),markup if index==0 else ''))
         if not nodes and markup:extra.append(markup)
     if extra:
-        head=next((node for node in doc.nodes if node['tag']=='head' and node['end'] is not None),None)
-        if head:changes.append((head['end'],head['end'],'\n'+'\n'.join(extra)+'\n'))
+        head=next((node for node in doc.nodes if node['tag']=='head'),None)
+        if head:
+            position=head['end'] if head['end'] is not None else head['start_end']
+            changes.append((position,position,'\n'+'\n'.join(extra)+'\n'))
         else:
-            root=next((node for node in doc.nodes if node['tag']=='html'),None);position=root['start_end'] if root else 0
+            root=next((node for node in doc.nodes if node['tag']=='html'),None)
+            doctype=re.match(r'^\s*<!doctype\s+html[^>]*>',source,re.I)
+            position=root['start_end'] if root else doctype.end() if doctype else 0
             changes.append((position,position,'<head>'+'\n'.join(extra)+'</head>'))
     return patches(source,changes)

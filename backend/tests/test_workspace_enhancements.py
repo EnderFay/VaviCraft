@@ -35,6 +35,35 @@ class WorkspaceEnhancementTests(unittest.TestCase):
     def files(self, base):
         return self.client.get(base+'/files').json()['files']
 
+    def test_project_styles_follow_a_linked_component_after_reset(self):
+        base,version=self.site()
+        version=self.save_block(base,version,True)['project']['version']['id']
+        components=self.client.get(base+'/blocks',params={'version_id':version}).json()['components']
+        version=self.place(base,version,components[0]['id'],True)
+        version=self.client.post(base+'/project-styles',json={
+            'base_version_id':version,'heading_sizes':{'h1':36},
+        }).json()['version']['id']
+        node_id=self.node(base,'index.html','heading')
+        edited=self.client.post(base+'/elements',json={
+            'base_version_id':version,'page':'index.html','node_id':node_id,'styles':{'font_size':42},
+        })
+        self.assertEqual(edited.status_code,200,edited.text)
+        for source in self.files(base).values():
+            self.assertIn('font-size: 42px !important',source)
+            self.assertIn('--vavicraft-project-h1-size: 36px',source)
+        reset=self.client.post(base+'/elements',json={
+            'base_version_id':edited.json()['version']['id'],'page':'index.html','node_id':node_id,
+            'reset_styles':['font_size'],
+        })
+        self.assertEqual(reset.status_code,200,reset.text)
+        updated=self.client.post(base+'/project-styles',json={
+            'base_version_id':reset.json()['version']['id'],'heading_sizes':{'h1':48},
+        })
+        self.assertEqual(updated.status_code,200,updated.text)
+        for source in self.files(base).values():
+            self.assertNotIn('font-size: 42px !important',source)
+            self.assertIn('--vavicraft-project-h1-size: 48px',source)
+
     def save_block(self, base, version, linked):
         response = self.client.post(base+'/blocks',json={
             'base_version_id':version,'page':'index.html','node_id':self.node(base,'index.html','first'),

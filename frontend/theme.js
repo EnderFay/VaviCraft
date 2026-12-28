@@ -20,7 +20,7 @@
     if(animateGuard)root.dataset.themeSwitching='';
     root.dataset.theme=theme;
     root.style.colorScheme=theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content',theme==='dark'?'#121b16':'#f2f5f3');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content',theme==='dark'?'#0b0b0e':'#f6f6fa');
     updateButton();
     if(animateGuard){
       // Suppress simultaneous color transitions on all UI controls during a swap.

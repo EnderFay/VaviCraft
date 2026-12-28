@@ -1,0 +1,40 @@
+*{box-sizing:border-box}
+body{margin:0 auto;width:92%;max-width:1600px;background:#101012;color:#f8f8fb;font:15px/1.53 "Segoe UI",sans-serif;color-scheme:dark}
+header,.top,nav,h2,strong{display:flex;align-items:center;gap:10px}
+header,.top{justify-content:space-between}
+header{padding:22px 0;border-bottom:1px solid #303036}
+strong{font-size:21px;letter-spacing:-.05em}
+header span,small{font:13px Consolas,monospace;text-transform:uppercase;letter-spacing:.08em}
+header span,p{color:#b4b4bf}
+.top{margin:55px 0 34px;flex-wrap:wrap;gap:22px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(34px,3.3vw,60px);letter-spacing:-.045em;line-height:1.04;font-weight:600}
+p{margin-top:12px}
+nav{padding:5px;border-radius:12px;background:#1f1f23;gap:4px;flex-wrap:wrap}
+button{color:#c3c3cf;font:500 14px "Segoe UI";background:none;border:0;padding:10px 15px;cursor:pointer;border-radius:7px}
+button[aria-pressed=true]{color:white;background:#41414b}
+section{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2vw}
+article{--tone:#b2b4ff}
+#paper{--tone:#eed695}
+#grid{--tone:#ff9968}
+a{color:inherit;text-underline-offset:4px}
+article a{display:block;text-decoration:none}
+img{display:block;width:100%;aspect-ratio:1440/940;border-radius:12px;outline:1px solid #ffffff22;outline-offset:-1px}
+h2{font-size:28px;letter-spacing:-.03em;margin:19px 0 10px;font-weight:600}
+h2 small,h2 span{color:var(--tone)}h2 span{margin-inline-start:auto;font-weight:400}
+h3{font-size:18px;font-weight:600}
+article p{max-width:52ch}
+b{font-weight:500;color:#ebebef}
+.con{padding-inline-start:13px;border-inline-start:2px solid var(--tone)}
+aside{padding:24px 28px;background:#1c1c22;display:flex;gap:3vw;align-items:baseline;margin:40px 0 24px;border-radius:12px}
+aside p{margin:0;max-width:105ch}
+aside h3{color:#bec0ff;flex:none}
+details{border-bottom:1px solid #303036;padding:15px 0}
+details p{max-width:100ch}
+summary{cursor:pointer;font-size:16px}
+main{padding-bottom:64px}
+:focus-visible{outline:2px solid #adadff;outline-offset:3px}
+@media(hover:hover){article a:hover img{outline:2px solid var(--tone)}button:hover{color:white}}
+@media(prefers-reduced-motion:no-preference){button{transition:scale .15s ease-out}button:active{scale:.96}}
+@media(max-width:900px){section{grid-template-columns:1fr;gap:38px}aside{display:block}aside p{margin-top:12px}body{max-width:640px}nav{width:100%;justify-content:space-between;gap:0}button{padding:10px 7px;font-size:13px}.top{margin:34px 0 21px}header span{font-size:10px}img{border-radius:8px}article p{max-width:100%}}
+html{color-scheme:dark;scrollbar-width:thin;scrollbar-color:#62626a transparent}

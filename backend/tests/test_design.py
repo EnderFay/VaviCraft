@@ -6,7 +6,9 @@ from unittest.mock import patch
 
 import test_accounts
 from app import storage
-from app.services.design import apply_design, START
+from app.services.design import apply_design, PROJECT_STYLES, START
+from app.services.site_editor import PROJECT_STYLE_MARKER
+from app.services.visual_editor import Document, edit_element
 
 
 class DesignTests(unittest.TestCase):
@@ -94,8 +96,80 @@ class DesignTests(unittest.TestCase):
             self.assertEqual(db.execute('SELECT count(*) FROM versions').fetchone()[0],1)
         self.engine.assert_not_awaited(); self.docker.assert_not_called()
 
+    def test_project_styles_version_all_pages_and_follow_new_pages(self):
+        project,base=self.setup_project()
+        version=project['version']['id']
+        added=self.client.post(base+'/pages',json={'base_version_id':version,'action':'create','name':'pages/about.html'})
+        self.assertEqual(added.status_code,200,added.text)
+        version=added.json()['project']['version']['id']
+        original=self.client.get(base+'/files').json()['files']
+        settings={
+            'background':'#F0EEDD','text':'#222222','accent':'#385578','font':'arial','heading_font':'georgia',
+            'heading_sizes':{'h1':36,'h6':12},'section_padding':24,'gap':0,'radius':18,
+            'shadow':'soft','button_style':'outline',
+        }
+        changed=self.client.post(base+'/project-styles',json={'base_version_id':version,**settings})
+        self.assertEqual(changed.status_code,200,changed.text)
+        project_version=changed.json()['version']
+        files=self.client.get(base+'/files').json()['files']
+        for page in ('index.html','pages/about.html'):
+            self.assertEqual(files[page].count(PROJECT_STYLE_MARKER),1)
+            for css in ('--vavicraft-project-background: #f0eedd','--vavicraft-project-h1-size: 36px',
+                        '--vavicraft-project-gap: 0px','padding-block:', 'box-shadow:', 'background: transparent'):
+                self.assertIn(css,files[page])
+        self.assertEqual(self.client.get(base+f'/files?version_id={version}').json()['files'],original)
+        self.assertEqual(project_version['design'][PROJECT_STYLES]['background'],'#f0eedd')
+        with ZipFile(BytesIO(self.client.get(base+'/download').content)) as archive:
+            self.assertIn(PROJECT_STYLE_MARKER,archive.read('pages/about.html').decode())
+        again=self.client.post(base+'/project-styles',json={'base_version_id':project_version['id'],**settings})
+        self.assertEqual(again.json()['version']['id'],project_version['id'])
+        local=self.client.post(base+'/design',json={'base_version_id':project_version['id'],'font':'mono'})
+        self.assertEqual(local.status_code,200,local.text)
+        self.assertIn(PROJECT_STYLES,local.json()['version']['design'])
+        added=self.client.post(base+'/pages',json={
+            'base_version_id':local.json()['version']['id'],'action':'create','name':'later.html',
+        })
+        self.assertEqual(added.status_code,200,added.text)
+        self.assertIn(PROJECT_STYLE_MARKER,self.client.get(base+'/files').json()['files']['later.html'])
+        reset=self.client.post(base+'/project-styles',json={'base_version_id':added.json()['project']['version']['id']})
+        self.assertEqual(reset.status_code,200,reset.text)
+        files=self.client.get(base+'/files').json()['files']
+        self.assertTrue(all(PROJECT_STYLE_MARKER not in source for source in files.values()))
+        self.assertEqual(files['pages/about.html'],original['pages/about.html'])
+        self.assertIn('Consolas',files['index.html'])
+        restored=self.client.post(base+f"/versions/{project_version['id']}/restore")
+        self.assertEqual(restored.status_code,200,restored.text)
+        self.assertIn(PROJECT_STYLE_MARKER,self.client.get(base+'/files').json()['files']['index.html'])
+        self.engine.assert_not_awaited()
+        self.generate(project_id=project['id'],prompt='Continue editing')
+        self.assertIn(PROJECT_STYLE_MARKER,self.client.get(base+'/files').json()['files']['index.html'])
+
+    def test_project_styles_validate_fields_and_version(self):
+        project,base=self.setup_project()
+        version=project['version']['id']
+        for fields in ({'heading_sizes':{'h7':40}},{'heading_sizes':{'h1':True}},{'section_padding':-1},
+                       {'button_style':'solid; color:red'},{'gap':2.5},{'page':'else.html'}):
+            rejected=self.client.post(base+'/project-styles',json={'base_version_id':version,**fields})
+            self.assertEqual(rejected.status_code,422,rejected.text)
+        rejected=self.client.post(base+'/project-styles',json={'base_version_id':version+1,'radius':0})
+        self.assertEqual(rejected.status_code,409,rejected.text)
+        self.assertEqual(self.client.get(base).json()['version']['id'],version)
+
 
 class DesignTransformTests(unittest.TestCase):
+    def test_reset_preserves_authored_declarations_and_child_overrides(self):
+        source = """<h1 style="background-image:url('data:image/svg+xml;svg'); color: red"><span>One</span>
+            <em style="font-size: 15px !important">Two</em></h1>"""
+        changed = edit_element(source,0,{'font_size':34})
+        self.assertIn('font-size: 34px !important',dict(Document(changed).nodes[1]['attrs'])['style'])
+        self.assertIn('font-size: 15px !important',dict(Document(changed).nodes[2]['attrs'])['style'])
+        reset = edit_element(changed,0,{},reset_styles=['font_size','color'])
+        self.assertNotIn('font-size: 34px',reset)
+        self.assertIn('font-size: 15px !important',reset)
+        self.assertIn('background-image:url(',reset)
+        self.assertIn('svg+xml;svg',reset)
+        self.assertNotIn('color: red',reset)
+
     def test_override_replaces_only_own_block_and_reset_restores_styles(self):
         original={'index.html':'<html><head><style>body {color: black}</style></head><body>Hello</body></html>','app.js':'console.log("keep")'}
         first=apply_design(original,{'background':'#e2f3ea'})
