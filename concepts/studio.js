@@ -608,4 +608,3 @@ function route(){
 }
 if(modes.some(([name])=>name===screenMode))action('jump:'+screenMode);
 else draw();
-

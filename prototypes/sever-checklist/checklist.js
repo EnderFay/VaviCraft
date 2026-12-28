@@ -25,16 +25,7 @@
     if (request) request(event.detail);
   });
 
-  async function storage(action, value) {
-    if (!insideStudio) {
-      try {
-        if (action === 'read') return {ok:true,value:localStorage.getItem(key)};
-        localStorage.setItem(key,value);
-        return {ok:true};
-      } catch {
-        return {ok:false};
-      }
-    }
+  function studioStorage(action, value) {
     return new Promise(resolve => {
       const id = ++requestId;
       const finish = result => {
@@ -59,10 +50,39 @@
     return null;
   }
 
-  async function save() {
+  function readBrowserStorage() {
+    try { return {ok:true,value:localStorage.getItem(key)}; }
+    catch { return {ok:false}; }
+  }
+
+  function changeBrowserList(change, show) {
+    const update = () => {
+      const saved = readBrowserStorage();
+      items = change(readItems(saved.value) ?? items);
+      show();
+      try {
+        localStorage.setItem(key,JSON.stringify(items));
+        return {ok:true};
+      } catch {
+        return {ok:false};
+      }
+    };
+    // Keep the read, change and write together across tabs on the same origin.
+    return navigator.locks ? navigator.locks.request(key,update) : update();
+  }
+
+  async function save(change, show = render) {
     const id = ++saveId;
     status.textContent = 'Сохраняем список…';
-    const result = await storage('write',JSON.stringify(items));
+    let result;
+    if (insideStudio) {
+      items = change(items);
+      show();
+      result = await studioStorage('write',JSON.stringify(items));
+    } else {
+      try { result = await changeBrowserList(change,show); }
+      catch { result = {ok:false}; }
+    }
     if (id !== saveId) return;
     status.textContent = result.ok ? 'Сохранено в этом браузере.' :
       result.state === 'conflict' ? 'Список изменился в другой вкладке. Последние правки здесь ещё не сохранены.' :
@@ -95,15 +115,14 @@
       remove.textContent = 'Удалить';
       remove.setAttribute('aria-label','Удалить пункт «'+item.text+'»');
       box.addEventListener('change',()=>{
-        item.done = box.checked;
-        render(item.id,'checkbox');
-        save();
+        const done = box.checked;
+        save(current=>current.map(entry=>entry.id===item.id?{...entry,done}:entry),
+          ()=>render(item.id,'checkbox'));
       });
       remove.addEventListener('click',()=>{
         const index = items.indexOf(item);
-        items.splice(index,1);
-        render((items[index]||items[index-1])?.id,'remove');
-        save();
+        save(current=>current.filter(entry=>entry.id!==item.id),
+          ()=>render((items[index]||items[index-1])?.id,'remove'));
       });
       if (item.id === focusId) focusTarget = focusControl === 'checkbox' ? box : remove;
       row.append(label,remove);
@@ -118,14 +137,12 @@
     const text = input.value.trim();
     if (!text || items.length >= limit) return;
     const id = Array.from(crypto.getRandomValues(new Uint32Array(2)), part=>part.toString(36)).join('-');
-    items.push({id,text,done:false});
     input.value = '';
     input.focus();
-    render();
-    save();
+    save(current=>current.length<limit?[...current,{id,text,done:false}]:current);
   });
 
-  storage('read').then(result=>{
+  Promise.resolve(insideStudio?studioStorage('read'):readBrowserStorage()).then(result=>{
     const restored = result.ok ? readItems(result.value) : null;
     if (restored) items = restored;
     status.textContent = result.ok ? 'Список хранится в этом браузере.' :
